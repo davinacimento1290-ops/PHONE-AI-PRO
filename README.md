@@ -1,19 +1,29 @@
 # PHONE AI PRO
 
-Assistente de IA para Android, desenvolvido com Kotlin, Jetpack Compose e backend Python/FastAPI.
+Assistente Android nativo em Kotlin + Jetpack Compose, com histórico local Room e backend FastAPI.
 
-## Implementação
-- App Android nativo.
-- API FastAPI com adaptador server-side para provedor de chat compatível com OpenAI.
-- Histórico local planejado/implementado com Room na branch de trabalho.
-- Contexto recente da conversa enviado ao modelo.
-- Chaves e credenciais permanecem no backend.
+## Estado atual da branch
+- Chat com múltiplas conversas e histórico local.
+- Seleção entre Gemini e OpenRouter.
+- Adaptadores de provedor executados somente no backend.
+- Monitor local de segurança financeira via AccessibilityService opt-in. Ele bloqueia telas financeiras ou não verificáveis e não executa ações.
+- O agente autônomo Phone Use, painel flutuante, captura de tela e botão Stop ainda não estão implementados.
 
-## Branch atual
-A branch `feature/chat-history-room` reúne a implementação de múltiplas conversas, persistência local e contexto conversacional. Ainda não foi compilada nem testada, conforme solicitado; consulte o registro em [MASTER_PLAN.md](MASTER_PLAN.md).
+## Configuração do backend
+Defina no Railway:
+- `GEMINI_API_KEY` e `GEMINI_MODEL` (padrão: `gemini-2.5-flash`)
+- `OPENROUTER_API_KEY` e `OPENROUTER_MODEL` (padrão: `openai/gpt-4o-mini`)
+- Opcional: `OPENROUTER_BASE_URL`, `REQUEST_TIMEOUT_SECONDS`, `MAX_MESSAGE_CHARS`
 
-## Backend
-Configure `MODEL_API_KEY`, `MODEL_NAME` e `MODEL_BASE_URL` no ambiente do servidor. Sem essas variáveis, a API retorna erro explícito de modelo não configurado, sem simular respostas.
+Não coloque chaves no APK nem no repositório.
+
+## Configuração no app
+Abra Config, escolha Gemini ou OpenRouter e informe a URL HTTPS pública do backend. O app salva essas preferências localmente.
 
 ## Segurança
-Consulte [docs/SECURITY.md](docs/SECURITY.md). Nunca coloque chaves de provedor dentro do APK.
+O monitor de proteção financeira precisa ser ativado manualmente nas configurações oficiais de acessibilidade do Android. O Android/Redmi pode impor restrições adicionais a serviços de acessibilidade. O app não tenta contornar essas proteções.
+
+Consulte [MASTER_PLAN.md](MASTER_PLAN.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) e [docs/FINANCIAL_APP_PROTECTION.md](docs/FINANCIAL_APP_PROTECTION.md).
+
+## Validação
+Nenhuma compilação ou teste foi executado nesta branch nesta etapa. O código ainda precisa passar por CI e validação em dispositivo antes de ser considerado pronto para lançamento.
