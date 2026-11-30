@@ -12,57 +12,250 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.room.Room
+import com.phoneaipro.data.ChatStore
+import com.phoneaipro.data.ConversationEntity
+import com.phoneaipro.data.PhoneAiDatabase
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
-private data class ChatMessage(val text: String, val fromUser: Boolean)
-
 class MainActivity : ComponentActivity() {
+    private lateinit var database: PhoneAiDatabase
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { PhoneAIChat() } }
+        database = Room.databaseBuilder(
+            applicationContext,
+            PhoneAiDatabase::class.java,
+            "phone-ai-pro.db"
+        ).build()
+        val store = ChatStore(database.chatDao())
+        setContent { MaterialTheme { PhoneAIChat(store) } }
+    }
+
+    override fun onDestroy() {
+        if (::database.isInitialized) database.close()
+        super.onDestroy()
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PhoneAIChat() {
-    val repository = remember { AssistantRepository() }
+private fun PhoneAIChat(store: ChatStore) {
+    val assistant = remember { AssistantRepository() }
     val scope = rememberCoroutineScope()
-    val messages = remember { mutableStateListOf<ChatMessage>() }
+    val conversations by store.conversations().collectAsState(initial = emptyList())
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    val messageFlow = remember(selectedId) {
+        selectedId?.let { store.messages(it) } ?: flowOf(emptyList())
+    }
+    val messages by messageFlow.collectAsState(initial = emptyList())
+
     var input by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val selectedConversation = conversations.firstOrNull { it.id == selectedId }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("PHONE AI PRO") }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (messages.isEmpty()) item { Text("Olá! Envie uma mensagem para começar. A IA precisa estar configurada no servidor.") }
-                items(messages) { message ->
-                    Surface(
-                        color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()
-                    ) { Text(message.text, Modifier.padding(14.dp)) }
-                }
-                if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LaunchedEffect(conversations) {
+        if (conversations.isEmpty()) {
+            selectedId = null
+            val created = store.createConversation()
+            selectedId = created.id
+        } else if (selectedId == null || conversations.none { it.id == selectedId }) {
+            selectedId = conversations.first().id
+        }
+    }
+
+    if (renameTarget != null) {
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Renomear conversa") },
+            text = {
                 OutlinedTextField(
-                    value = input, onValueChange = { input = it; error = null }, modifier = Modifier.weight(1f),
-                    placeholder = { Text("Digite sua mensagem...") }, enabled = !loading, maxLines = 4
+                    value = renameText,
+                    onValueChange = { renameText = it.take(60) },
+                    singleLine = true,
+                    label = { Text("Nome da conversa") }
                 )
-                Button(enabled = !loading && input.isNotBlank(), onClick = {
-                    val prompt = input.trim()
-                    input = ""
-                    messages.add(ChatMessage(prompt, true))
-                    loading = true
-                    error = null
-                    scope.launch {
-                        try { messages.add(ChatMessage(repository.send(prompt), false)) }
-                        catch (e: Exception) { error = e.message ?: "Não foi possível enviar a mensagem." }
-                        finally { loading = false }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = renameTarget
+                    if (target != null && renameText.isNotBlank()) {
+                        scope.launch {
+                            runCatching { store.rename(target.id, renameText) }
+                                .onFailure { error = it.message }
+                            renameTarget = null
+                        }
                     }
-                }) { Text("Enviar") }
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancelar") } }
+        )
+    }
+
+    if (deleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Excluir conversa?") },
+            text = { Text("As mensagens desta conversa também serão apagadas deste aparelho.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = deleteTarget
+                    if (target != null) {
+                        scope.launch {
+                            store.delete(target.id)
+                            if (selectedId == target.id) selectedId = null
+                            deleteTarget = null
+                        }
+                    }
+                }) { Text("Excluir") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } }
+        )
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Text("Suas conversas", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(20.dp))
+                Button(
+                    onClick = {
+                        scope.launch {
+                            selectedId = store.createConversation().id
+                            error = null
+                            drawerState.close()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                ) { Text("＋ Nova conversa") }
+
+                conversations.forEach { conversation ->
+                    NavigationDrawerItem(
+                        label = { Text(conversation.title, maxLines = 1) },
+                        selected = conversation.id == selectedId,
+                        onClick = {
+                            selectedId = conversation.id
+                            error = null
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
+                if (selectedConversation != null) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Text("Conversa selecionada", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 20.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = {
+                            renameText = selectedConversation.title
+                            renameTarget = selectedConversation
+                        }) { Text("Renomear") }
+                        TextButton(onClick = { deleteTarget = selectedConversation }) { Text("Excluir") }
+                    }
+                }
+            }
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(selectedConversation?.title ?: "PHONE AI PRO", maxLines = 1) },
+                    navigationIcon = {
+                        TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
+                    },
+                    actions = {
+                        TextButton(onClick = {
+                            scope.launch {
+                                selectedId = store.createConversation().id
+                                error = null
+                            }
+                        }) { Text("Nova") }
+                    }
+                )
+            }
+        ) { padding ->
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (messages.isEmpty() && !loading) {
+                        item {
+                            Text(
+                                "Olá! Sou o PHONE AI PRO. Suas conversas ficam salvas neste aparelho.",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
+                    items(messages, key = { it.id }) { message ->
+                        val fromUser = message.role == "user"
+                        Surface(
+                            color = if (fromUser) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(
+                                    if (fromUser) "Você" else "PHONE AI PRO",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(message.content, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                    if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
+
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it; error = null },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Pergunte qualquer coisa...") },
+                        enabled = !loading,
+                        maxLines = 4
+                    )
+                    Button(
+                        enabled = !loading && input.isNotBlank() && selectedId != null,
+                        onClick = {
+                            val prompt = input.trim()
+                            val conversationId = selectedId ?: return@Button
+                            input = ""
+                            loading = true
+                            error = null
+                            scope.launch {
+                                try {
+                                    store.addMessage(conversationId, "user", prompt)
+                                    val context = store.historyForApi(conversationId).dropLast(1)
+                                    val reply = assistant.send(prompt, context)
+                                    store.addMessage(conversationId, "assistant", reply)
+                                } catch (exception: Exception) {
+                                    error = exception.message ?: "Não foi possível obter uma resposta."
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        }
+                    ) { Text("Enviar") }
+                }
             }
         }
     }
