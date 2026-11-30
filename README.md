@@ -6,8 +6,8 @@ Assistente Android nativo em Kotlin + Jetpack Compose, com histórico local Room
 - Chat com múltiplas conversas e histórico local.
 - Seleção entre Gemini e OpenRouter.
 - Adaptadores de provedor executados somente no backend.
-- Monitor local de segurança financeira via AccessibilityService opt-in. Ele bloqueia telas financeiras ou não verificáveis e não executa ações.
-- O agente autônomo Phone Use, painel flutuante, captura de tela e botão Stop ainda não estão implementados.
+- Monitor local de segurança financeira via AccessibilityService opt-in. Ele classifica e sinaliza telas financeiras ou não verificáveis; ainda não controla aplicativos.
+- O agente autônomo Phone Use, bloqueio financeiro conectado ao executor, painel flutuante, captura de tela e botão Stop ainda não estão implementados.
 
 ## Configuração do backend
 Defina no Railway:
