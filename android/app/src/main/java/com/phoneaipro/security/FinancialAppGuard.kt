@@ -11,7 +11,10 @@ object FinancialAppGuard {
         "bank", "banking", "banco", "bancos", "finance", "financial", "fintech",
         "wallet", "carteira", "pay", "payment", "payments", "pagamento", "pagamentos",
         "pix", "invest", "investment", "investimentos", "broker", "brokerage",
-        "crypto", "exchange"
+        "crypto", "exchange", "itau", "bradesco", "santander", "nubank",
+        "caixa", "sicredi", "sicoob", "inter", "bancointer", "c6",
+        "pagbank", "stone", "willbank", "neon", "btg", "xp", "rico",
+        "clear", "binance", "coinbase", "mercadopago"
     )
 
     private val financialScreenPatterns = listOf(
