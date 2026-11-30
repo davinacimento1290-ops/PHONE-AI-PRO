@@ -1,7 +1,9 @@
 package com.phoneaipro
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -107,6 +109,17 @@ private fun PhoneAIChat(store: ChatStore) {
                         "As chaves dos provedores ficam somente no servidor. Não cole chaves aqui.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    HorizontalDivider()
+                    Text("Proteção de tela", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "O serviço local bloqueia telas financeiras ou que não consegue verificar. Nesta versão ele não toca nem navega pelos aplicativos.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    TextButton(
+                        onClick = {
+                            appContext.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                    ) { Text("Abrir configurações de acessibilidade") }
                 }
             },
             confirmButton = {
