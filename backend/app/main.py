@@ -1,13 +1,19 @@
 import httpx
+from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from .model_adapter import generate_reply, ModelNotConfigured
 from .settings import settings
 
-app = FastAPI(title="PHONE AI PRO API", version="0.1.0")
+app = FastAPI(title="PHONE AI PRO API", version="0.2.0")
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=12000)
 
 class MessageRequest(BaseModel):
     message: str = Field(min_length=1)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=20)
 
 class MessageResponse(BaseModel):
     reply: str
@@ -23,8 +29,10 @@ async def assistant_message(body: MessageRequest):
         raise HTTPException(status_code=422, detail="A mensagem não pode estar vazia.")
     if len(message) > settings.max_message_chars:
         raise HTTPException(status_code=413, detail="Mensagem excede o limite permitido.")
+    history = [{"role": turn.role, "content": turn.content} for turn in body.history]
     try:
-        return MessageResponse(reply=await generate_reply(message))
+        reply = await generate_reply(message, history)
+        return MessageResponse(reply=reply)
     except ModelNotConfigured as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except httpx.TimeoutException:
