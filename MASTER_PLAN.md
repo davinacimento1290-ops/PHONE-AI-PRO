@@ -37,7 +37,7 @@
 
 ## Fase 4 — Segurança e privacidade
 - [x] Política Kotlin local para detectar pacotes e textos financeiros.
-- [x] Serviço Android de acessibilidade que inspeciona localmente e bloqueia telas financeiras ou não verificáveis; não executa ações nem envia conteúdo ao servidor.
+- [x] Serviço Android de acessibilidade que classifica localmente e sinaliza telas financeiras ou não verificáveis; não executa ações nem envia conteúdo ao servidor.
 - [x] Divulgação no app e atalho para as configurações oficiais de acessibilidade do Android.
 - [x] Testes unitários da política financeira escritos (ainda não executados).
 - [ ] Integrar a política em todos os pontos do futuro loop de agente, antes de qualquer captura, pedido de plano e execução.
@@ -52,7 +52,7 @@
 - [ ] Revisar as regras atuais do Google Play para Accessibility API antes de decidir distribuição.
 
 ## Estado desta branch
-A branch `feature/chat-history-room` contém histórico local, seleção de provedor, adaptadores Gemini/OpenRouter e um monitor local de proteção financeira. O monitor não é um agente de automação: não toca, digita, rola, captura screenshots nem executa tarefas. O loop Phone Use, o painel flutuante e o Stop ainda não foram implementados.
+A branch `feature/chat-history-room` contém histórico local, seleção de provedor, adaptadores Gemini/OpenRouter e um monitor local de proteção financeira. O monitor apenas classifica e sinaliza telas localmente; ainda não interrompe ações de um agente porque o loop de automação não foi implementado. Não toca, digita, rola, captura screenshots nem executa tarefas. O loop Phone Use, o painel flutuante e o Stop ainda não foram implementados.
 
 A URL da API deve ser configurada no app e as chaves dos provedores devem ser definidas no ambiente do backend:
 - `GEMINI_API_KEY` e `GEMINI_MODEL`
