@@ -17,18 +17,31 @@ class AssistantRepository {
         .connectTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    suspend fun send(message: String, history: List<MessageEntity>): String = withContext(Dispatchers.IO) {
-        val base = BuildConfig.API_BASE_URL.trimEnd('/')
-        require(base.startsWith("https://") || base.contains("10.0.2.2")) {
-            "Configure uma URL HTTPS válida para a API."
+    suspend fun send(
+        message: String,
+        history: List<MessageEntity>,
+        provider: String,
+        apiBaseUrl: String
+    ): String = withContext(Dispatchers.IO) {
+        val base = apiBaseUrl.trim().trimEnd('/')
+        require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) {
+            "Configure uma URL HTTPS válida da API nas configurações."
         }
+        require(provider == "gemini" || provider == "openrouter") {
+            "Provedor de IA inválido."
+        }
+
         val historyJson = JSONArray()
         history.takeLast(20).forEach { item ->
             if (item.role == "user" || item.role == "assistant") {
                 historyJson.put(JSONObject().put("role", item.role).put("content", item.content.take(12000)))
             }
         }
-        val json = JSONObject().put("message", message).put("history", historyJson).toString()
+        val json = JSONObject()
+            .put("message", message)
+            .put("history", historyJson)
+            .put("provider", provider)
+            .toString()
         val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder().url("$base/v1/assistant/message").post(body).build()
 
