@@ -1,5 +1,6 @@
 package com.phoneaipro
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import com.phoneaipro.data.ChatStore
@@ -44,6 +46,11 @@ class MainActivity : ComponentActivity() {
 private fun PhoneAIChat(store: ChatStore) {
     val assistant = remember { AssistantRepository() }
     val scope = rememberCoroutineScope()
+    val appContext = LocalContext.current
+    val preferences = remember { appContext.getSharedPreferences("phone_ai_pro_settings", Context.MODE_PRIVATE) }
+    var selectedProvider by remember { mutableStateOf(preferences.getString("provider", "gemini") ?: "gemini") }
+    var apiBaseUrl by remember { mutableStateOf(preferences.getString("api_base_url", BuildConfig.API_BASE_URL).orEmpty()) }
+    var settingsOpen by remember { mutableStateOf(false) }
     val conversations by store.conversations().collectAsState(initial = emptyList())
     var selectedId by remember { mutableStateOf<String?>(null) }
     val messageFlow = remember(selectedId) {
@@ -68,6 +75,51 @@ private fun PhoneAIChat(store: ChatStore) {
         } else if (selectedId == null || conversations.none { it.id == selectedId }) {
             selectedId = conversations.first().id
         }
+    }
+
+    if (settingsOpen) {
+        AlertDialog(
+            onDismissRequest = { settingsOpen = false },
+            title = { Text("Configurações da IA") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Provedor de IA")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = selectedProvider == "gemini",
+                            onClick = { selectedProvider = "gemini" },
+                            label = { Text("Gemini") }
+                        )
+                        FilterChip(
+                            selected = selectedProvider == "openrouter",
+                            onClick = { selectedProvider = "openrouter" },
+                            label = { Text("OpenRouter") }
+                        )
+                    }
+                    OutlinedTextField(
+                        value = apiBaseUrl,
+                        onValueChange = { apiBaseUrl = it.take(300) },
+                        label = { Text("URL HTTPS da API") },
+                        placeholder = { Text("https://seu-projeto.up.railway.app") },
+                        singleLine = true
+                    )
+                    Text(
+                        "As chaves dos provedores ficam somente no servidor. Não cole chaves aqui.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    preferences.edit()
+                        .putString("provider", selectedProvider)
+                        .putString("api_base_url", apiBaseUrl.trim().trimEnd('/'))
+                        .apply()
+                    settingsOpen = false
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { settingsOpen = false }) { Text("Cancelar") } }
+        )
     }
 
     if (renameTarget != null) {
@@ -169,6 +221,7 @@ private fun PhoneAIChat(store: ChatStore) {
                         TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
                     },
                     actions = {
+                        TextButton(onClick = { settingsOpen = true }) { Text("Config") }
                         TextButton(onClick = {
                             scope.launch {
                                 selectedId = store.createConversation().id
@@ -245,7 +298,7 @@ private fun PhoneAIChat(store: ChatStore) {
                                 try {
                                     store.addMessage(conversationId, "user", prompt)
                                     val context = store.historyForApi(conversationId).dropLast(1)
-                                    val reply = assistant.send(prompt, context)
+                                    val reply = assistant.send(prompt, context, selectedProvider, apiBaseUrl)
                                     store.addMessage(conversationId, "assistant", reply)
                                 } catch (exception: Exception) {
                                     error = exception.message ?: "Não foi possível obter uma resposta."
