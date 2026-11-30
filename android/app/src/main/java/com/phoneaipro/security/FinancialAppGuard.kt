@@ -3,9 +3,9 @@ package com.phoneaipro.security
 /**
  * Local, fail-closed policy for financial surfaces.
  *
- * Call before reading/capturing a screen, sending screen context to an AI provider,
- * requesting an action plan, and immediately before every accessibility action.
- * A backend/model decision must never override this local block.
+ * This class must run on-device before screen content is shared with any model
+ * and immediately before every accessibility action. A backend response can
+ * never override a blocked decision.
  */
 object FinancialAppGuard {
     data class Decision(val blocked: Boolean, val reason: String? = null)
@@ -17,7 +17,6 @@ object FinancialAppGuard {
         "crypto", "exchange"
     )
 
-    // High-signal terms; generic words such as "account" and "conta" are intentionally excluded.
     private val financialScreenPatterns = listOf(
         Regex("""(?i)\bpix\b"""),
         Regex("""(?i)\b(transfer(ência|encias)?|transferir|transfira|ted|doc)\b"""),
@@ -29,21 +28,41 @@ object FinancialAppGuard {
         Regex("""(?i)\b(agência|agencia|número da conta|numero da conta)\b""")
     )
 
-    /**
-     * A positive match means the AI must not inspect or interact with this screen.
-     * Never include visible screen text in logs or telemetry.
-     */
-    fun inspect(packageName: String?, visibleTexts: Iterable<CharSequence?> = emptyList()): Decision {
-        val packageId = packageName.orEmpty().lowercase()
-        val segments = packageId.split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
-        val knownFinancialPackage =
-            packageId == "com.picpay" || packageId.startsWith("com.picpay.") ||
-            packageId == "com.nu.production" ||
-            packageId == "com.mercadopago.wallet" ||
-            packageId == "com.google.android.apps.walletnfcrel"
+    private val exactFinancialPackages = setOf(
+        "com.picpay",
+        "com.nu.production",
+        "com.mercadopago.wallet",
+        "com.google.android.apps.walletnfcrel"
+    )
 
-        if (knownFinancialPackage || segments.any { it in financialPackageSegments }) {
-            return Decision(true, "Aplicativos financeiros não podem ser controlados pelo PHONE AI PRO.")
+    /** Check package identifiers before traversing any accessibility nodes. */
+    fun inspectPackage(packageName: String?): Decision {
+        val packageId = packageName?.trim()?.lowercase().orEmpty()
+        if (packageId.isBlank()) {
+            return Decision(true, "Não foi possível identificar o aplicativo. A automação foi bloqueada.")
+        }
+        val segments = packageId.split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+        val known = exactFinancialPackages.any { packageId == it || packageId.startsWith("$it.") }
+        return if (known || segments.any { it in financialPackageSegments }) {
+            Decision(true, "Aplicativos financeiros não podem ser controlados pelo PHONE AI PRO.")
+        } else {
+            Decision(false)
+        }
+    }
+
+    /**
+     * visibleTexts are inspected only in local memory. If inspection is incomplete,
+     * the screen is treated as ambiguous and blocked.
+     */
+    fun inspect(
+        packageName: String?,
+        visibleTexts: Iterable<CharSequence?>,
+        inspectionComplete: Boolean
+    ): Decision {
+        val packageDecision = inspectPackage(packageName)
+        if (packageDecision.blocked) return packageDecision
+        if (!inspectionComplete) {
+            return Decision(true, "Não foi possível verificar esta tela com segurança. A automação foi bloqueada.")
         }
 
         val screenText = visibleTexts.filterNotNull().joinToString(" ").take(16000)
