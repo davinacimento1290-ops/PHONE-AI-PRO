@@ -2,10 +2,7 @@ package com.phoneaipro.security
 
 /**
  * Local, fail-closed policy for financial surfaces.
- *
- * This class must run on-device before screen content is shared with any model
- * and immediately before every accessibility action. A backend response can
- * never override a blocked decision.
+ * No model, backend response, or remote setting can override this policy.
  */
 object FinancialAppGuard {
     data class Decision(val blocked: Boolean, val reason: String? = null)
@@ -19,7 +16,7 @@ object FinancialAppGuard {
 
     private val financialScreenPatterns = listOf(
         Regex("""(?i)\bpix\b"""),
-        Regex("""(?i)\b(transfer(ência|encias)?|transferir|transfira|ted|doc)\b"""),
+        Regex("""(?i)\b(transfer(ência|ências|encias)?|transferir|transfira|ted|doc)\b"""),
         Regex("""(?i)\b(saldo|extrato|fatura|boleto|comprovante)\b"""),
         Regex("""(?i)\b(cartão|cartao|crédito|credito|débito|debito)\b"""),
         Regex("""(?i)\b(pagamento|pagar|pagando|receber|enviar dinheiro)\b"""),
@@ -35,7 +32,7 @@ object FinancialAppGuard {
         "com.google.android.apps.walletnfcrel"
     )
 
-    /** Check package identifiers before traversing any accessibility nodes. */
+    /** Check package identifiers before traversing accessibility nodes. */
     fun inspectPackage(packageName: String?): Decision {
         val packageId = packageName?.trim()?.lowercase().orEmpty()
         if (packageId.isBlank()) {
@@ -51,8 +48,8 @@ object FinancialAppGuard {
     }
 
     /**
-     * visibleTexts are inspected only in local memory. If inspection is incomplete,
-     * the screen is treated as ambiguous and blocked.
+     * Text is evaluated only in local memory. Missing, blank, or incomplete
+     * screen inspection is ambiguous and therefore blocked.
      */
     fun inspect(
         packageName: String?,
@@ -66,6 +63,9 @@ object FinancialAppGuard {
         }
 
         val screenText = visibleTexts.filterNotNull().joinToString(" ").take(16000)
+        if (screenText.isBlank()) {
+            return Decision(true, "Tela sem conteúdo verificável. A automação foi bloqueada por segurança.")
+        }
         if (financialScreenPatterns.any { it.containsMatchIn(screenText) }) {
             return Decision(true, "Tela financeira detectada. O PHONE AI PRO não vai ler nem controlar esta tela.")
         }
