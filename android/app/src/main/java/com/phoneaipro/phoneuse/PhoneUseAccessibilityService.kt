@@ -9,7 +9,7 @@ import java.util.ArrayDeque
 
 /**
  * Local safety monitor. It does not click, type, scroll, capture screenshots,
- * or transmit screen content. It blocks/announces financial or ambiguous screens.
+ * or transmit screen content. It classifies and announces financial or ambiguous screens.
  * The autonomous action runner is intentionally not enabled in this component.
  */
 class PhoneUseAccessibilityService : AccessibilityService() {
@@ -47,11 +47,11 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 visited++
                 try {
                     if (node.isVisibleToUser && !node.isPassword) {
-                        node.text?.let {
+                        node.text?.toString()?.let {
                             visibleTexts.add(it)
                             collectedLength += it.length
                         }
-                        node.contentDescription?.let {
+                        node.contentDescription?.toString()?.let {
                             visibleTexts.add(it)
                             collectedLength += it.length
                         }
@@ -65,6 +65,8 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 }
             }
             scanTruncated = queue.isNotEmpty() || visited >= MAX_NODES || collectedLength >= MAX_TEXT_LENGTH
+        } catch (_: Exception) {
+            scanTruncated = true
         } finally {
             while (queue.isNotEmpty()) {
                 queue.removeFirst().recycle()
