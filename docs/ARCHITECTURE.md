@@ -13,7 +13,7 @@ O app Android conversa com a API FastAPI. O backend valida as entradas e chama G
 
 ## Proteção financeira já implementada
 - `FinancialAppGuard` verifica primeiro o ID do pacote e depois os textos visíveis, localmente.
-- O `PhoneUseAccessibilityService` é opt-in, é ativado apenas pelas configurações oficiais do Android e não realiza ações.
+- O `PhoneUseAccessibilityService` é opt-in, é ativado apenas pelas configurações oficiais do Android e apenas classifica/sinaliza telas; não realiza ações.
 - Pacotes conhecidos de serviços financeiros são bloqueados antes de percorrer a árvore de acessibilidade.
 - Telas com sinais financeiros, conteúdo vazio, leitura incompleta ou árvore truncada são classificadas como bloqueadas.
 - O serviço não captura screenshots e não envia textos ou imagens de tela ao backend.
