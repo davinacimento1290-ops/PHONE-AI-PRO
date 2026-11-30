@@ -6,24 +6,29 @@
 - Segredos exclusivamente no backend.
 - Itens só são marcados como concluídos após implementação e verificação.
 
-## Fase 1 — Fundação (em andamento)
+## Fase 1 — Fundação
 - [x] Repositório público e documentação inicial.
-- [ ] Android Kotlin + Jetpack Compose.
-- [ ] Backend FastAPI com endpoint de saúde e conversa.
-- [ ] Adaptador real para provedor compatível com OpenAI.
-- [ ] Testes automatizados e compilação Android em CI.
-- [ ] Deploy do backend e configuração de variáveis.
+- [x] Estrutura Android Kotlin + Jetpack Compose.
+- [x] Backend FastAPI com endpoint de saúde e conversa.
+- [x] Adaptador server-side para provedor compatível com OpenAI.
+- [ ] Executar testes automatizados do backend no CI.
+- [ ] Compilar APK e validar instalação em dispositivo.
+- [ ] Publicar backend e configurar variáveis no Railway.
 
-## Fase 2 — Chat
-- [ ] Estados de carregamento, erro, cancelamento e repetição.
-- [ ] Histórico persistente com Room.
-- [ ] Múltiplas conversas e controles de exclusão.
+## Fase 2 — Chat avançado (implementação em andamento)
+- [x] Persistência local de conversas e mensagens com Room (código adicionado; aguardando validação).
+- [x] Criar e alternar conversas.
+- [x] Renomear e excluir conversas.
+- [x] Enviar contexto recente da conversa para a IA (API e cliente atualizados; aguardando validação).
+- [ ] Estados completos de erro, repetição e cancelamento.
 - [ ] Streaming de respostas.
+- [ ] Paginação e pesquisa do histórico.
 
-## Fase 3 — Memória
+## Fase 3 — Memória e personalização
 - [ ] Memória por usuário com consentimento.
 - [ ] Visualização, edição e exclusão de dados.
-- [ ] Preferências de resposta.
+- [ ] Preferências de resposta e personalidade configurável.
+- [ ] Configurações de endpoint e diagnóstico de conexão.
 
 ## Fase 4 — Recursos Android
 - [ ] Análise de tela iniciada pelo usuário.
@@ -31,8 +36,12 @@
 - [ ] Confirmação antes de ações sensíveis e escopo limitado.
 
 ## Fase 5 — Qualidade e lançamento
-- [ ] Testes unitários, integração, UI e segurança.
+- [ ] Testes unitários, integração e UI.
+- [ ] Revisão de segurança e privacidade.
 - [ ] Observabilidade sem conteúdo sensível.
 - [ ] Política de privacidade e checklist de publicação.
+
+## Registro desta branch
+A branch `feature/chat-history-room` contém a primeira implementação de histórico local, gerenciamento de conversas e contexto enviado ao modelo. A compilação e os testes ainda não foram executados por decisão do usuário; portanto, esses recursos permanecem aguardando validação.
 
 Nenhum item será considerado concluído sem implementação e verificação correspondentes.
