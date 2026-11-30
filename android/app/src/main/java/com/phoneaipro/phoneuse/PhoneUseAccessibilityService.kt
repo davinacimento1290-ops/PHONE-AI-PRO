@@ -31,23 +31,37 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
-        while (queue.isNotEmpty() &&
-            visited < MAX_NODES &&
-            visibleTexts.sumOf { it?.length ?: 0 } < MAX_TEXT_LENGTH
-        ) {
-            val node = queue.removeFirst()
-            visited++
-            if (node.isVisibleToUser && !node.isPassword) {
-                node.text?.let { visibleTexts.add(it) }
-                node.contentDescription?.let { visibleTexts.add(it) }
+        var collectedLength = 0
+
+        try {
+            while (queue.isNotEmpty() && visited < MAX_NODES && collectedLength < MAX_TEXT_LENGTH) {
+                val node = queue.removeFirst()
+                visited++
+                try {
+                    if (node.isVisibleToUser && !node.isPassword) {
+                        node.text?.let {
+                            visibleTexts.add(it)
+                            collectedLength += it.length
+                        }
+                        node.contentDescription?.let {
+                            visibleTexts.add(it)
+                            collectedLength += it.length
+                        }
+                    }
+                    for (index in 0 until node.childCount) {
+                        val child = node.getChild(index) ?: continue
+                        queue.add(child)
+                    }
+                } finally {
+                    node.recycle()
+                }
             }
-            for (index in 0 until node.childCount) {
-                val child = node.getChild(index) ?: continue
-                queue.add(child)
+        } finally {
+            while (queue.isNotEmpty()) {
+                queue.removeFirst().recycle()
             }
         }
 
-        val collectedLength = visibleTexts.sumOf { it?.length ?: 0 }
         val complete = visited > 0 && queue.isEmpty() && collectedLength < MAX_TEXT_LENGTH
         val decision = FinancialAppGuard.inspect(packageName, visibleTexts, complete)
         if (decision.blocked) {
