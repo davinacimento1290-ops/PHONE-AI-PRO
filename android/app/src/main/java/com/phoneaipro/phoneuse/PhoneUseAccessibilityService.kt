@@ -13,10 +13,6 @@ import java.util.ArrayDeque
  * The autonomous action runner is intentionally not enabled in this component.
  */
 class PhoneUseAccessibilityService : AccessibilityService() {
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-    }
-
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val packageName = event?.packageName?.toString()
         val packageDecision = FinancialAppGuard.inspectPackage(packageName)
@@ -35,7 +31,10 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
-        while (queue.isNotEmpty() && visited < MAX_NODES && visibleTexts.sumOf { it?.length ?: 0 } < MAX_TEXT_LENGTH) {
+        while (queue.isNotEmpty() &&
+            visited < MAX_NODES &&
+            visibleTexts.sumOf { it?.length ?: 0 } < MAX_TEXT_LENGTH
+        ) {
             val node = queue.removeFirst()
             visited++
             if (node.isVisibleToUser && !node.isPassword) {
@@ -48,9 +47,14 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             }
         }
 
-        val complete = visited > 0
+        val collectedLength = visibleTexts.sumOf { it?.length ?: 0 }
+        val complete = visited > 0 && queue.isEmpty() && collectedLength < MAX_TEXT_LENGTH
         val decision = FinancialAppGuard.inspect(packageName, visibleTexts, complete)
-        if (decision.blocked) announceBlock(decision.reason)
+        if (decision.blocked) {
+            announceBlock(decision.reason)
+        } else {
+            lastAnnouncement = null
+        }
     }
 
     override fun onInterrupt() = Unit
