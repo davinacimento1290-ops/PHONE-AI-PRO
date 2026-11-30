@@ -32,6 +32,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         queue.add(root)
         var visited = 0
         var collectedLength = 0
+        var scanTruncated = false
 
         try {
             while (queue.isNotEmpty() && visited < MAX_NODES && collectedLength < MAX_TEXT_LENGTH) {
@@ -56,13 +57,14 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                     node.recycle()
                 }
             }
+            scanTruncated = queue.isNotEmpty() || visited >= MAX_NODES || collectedLength >= MAX_TEXT_LENGTH
         } finally {
             while (queue.isNotEmpty()) {
                 queue.removeFirst().recycle()
             }
         }
 
-        val complete = visited > 0 && queue.isEmpty() && collectedLength < MAX_TEXT_LENGTH
+        val complete = visited > 0 && !scanTruncated && collectedLength < MAX_TEXT_LENGTH
         val decision = FinancialAppGuard.inspect(packageName, visibleTexts, complete)
         if (decision.blocked) {
             announceBlock(decision.reason)
