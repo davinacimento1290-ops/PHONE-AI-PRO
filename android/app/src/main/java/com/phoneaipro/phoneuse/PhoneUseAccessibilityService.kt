@@ -27,6 +27,13 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             return
         }
 
+        val rootPackage = root.packageName?.toString()
+        if (rootPackage != packageName) {
+            root.recycle()
+            announceBlock("A tela mudou durante a verificação. A automação foi bloqueada.")
+            return
+        }
+
         val visibleTexts = ArrayList<CharSequence?>()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
