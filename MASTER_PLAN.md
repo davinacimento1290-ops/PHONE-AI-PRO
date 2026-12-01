@@ -21,11 +21,11 @@
 - [x] Persistência local de conversas e mensagens com Room (aguardando validação).
 - [x] Criar, alternar, renomear e excluir conversas (aguardando validação).
 - [x] Enviar contexto recente da conversa para a IA (aguardando validação).
-- [ ] Estados completos de erro, repetição e cancelamento.
+- [ ] Estados completos de erro, repetição e cancelamento.\n- [x] Entrada por voz em português (SpeechRecognizer com permissão em tempo de execução).\n- [x] Leitura de respostas em voz alta (TextToSpeech pt-BR).
 - [ ] Streaming de respostas.
 - [ ] Paginação e pesquisa do histórico.
 
-## Fase 3 — Agente Phone Use
+## Fase 3 — Voz e memória\n- [x] Entrada por voz com permissão explícita do microfone.\n- [x] Leitura de respostas com TextToSpeech local.\n- [ ] Memória persistente com consentimento, visualização, edição e exclusão; permanece pendente até integração completa com o chat.\n\n## Fase 4 — Agente Phone Use
 - [ ] Loop de agente com ferramentas estruturadas e limite de passos.
 - [ ] Leitura de árvore de acessibilidade para tarefas permitidas.
 - [ ] Captura de tela com consentimento explícito e bloqueio financeiro antes da captura.
@@ -35,7 +35,7 @@
 - [ ] Verificação do resultado após cada ação.
 - [ ] Bloquear telas protegidas ou de classificação ambígua; nunca tentar contornar controles do Android.
 
-## Fase 4 — Segurança e privacidade
+## Fase 5 — Segurança e privacidade
 - [x] Política Kotlin local para detectar pacotes e textos financeiros.
 - [x] Serviço Android de acessibilidade que classifica localmente e sinaliza telas financeiras ou não verificáveis; não executa ações nem envia conteúdo ao servidor.
 - [x] Divulgação no app e atalho para as configurações oficiais de acessibilidade do Android.
@@ -45,7 +45,7 @@
 - [ ] Memória por usuário com consentimento, visualização, edição e exclusão.
 - [ ] Logs sem conteúdo de tela, valores ou credenciais.
 
-## Fase 5 — Qualidade e lançamento
+## Fase 6 — Qualidade e lançamento
 - [ ] Executar testes unitários, integração e UI.
 - [ ] Revisão de segurança e privacidade.
 - [ ] Política de privacidade e checklist de publicação.
