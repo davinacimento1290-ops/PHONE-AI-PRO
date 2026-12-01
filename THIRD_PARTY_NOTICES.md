@@ -26,3 +26,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+
+## OpenPhoneUse
+
+PHONE AI PRO adapts selected Android gesture geometry from [OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse), Copyright (c) 2026 joungminsung, under the MIT License. The original license is preserved in `third_party/openphoneuse/LICENSE`.
+
+Adapted files: `TwoFingerGesture.kt` and `EdgeGuard.kt` in the PHONE AI PRO accessibility package. Only these selected utility classes are adapted; OpenPhoneUse UI, account flow, model client and application runtime are not imported.
