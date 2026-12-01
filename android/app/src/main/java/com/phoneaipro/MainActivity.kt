@@ -24,6 +24,7 @@ import com.phoneaipro.data.ConversationEntity
 import com.phoneaipro.data.PhoneAiDatabase
 import com.phoneaipro.AgentAction
 import com.phoneaipro.agent.AgentRunRequest
+import com.phoneaipro.agent.AgentRunStatus
 import com.phoneaipro.agent.PhoneAgentRuntime
 import com.phoneaipro.phoneuse.FloatingAssistantService
 import com.phoneaipro.phoneuse.PhoneTaskEngine
@@ -32,7 +33,6 @@ import com.phoneaipro.phoneuse.TaskParseResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 
 private data class PendingAgentApproval(
     val action: AgentAction,
@@ -488,7 +488,7 @@ private fun PhoneAIChat(store: ChatStore) {
                                 val result = runtime.run(AgentRunRequest(prompt))
                                 val response = "Status: ${result.status}\n${result.message}"
                                 store.addMessage(conversationId, "assistant", response)
-                                error = result.message
+                                error = if (result.status == AgentRunStatus.COMPLETED) null else result.message
                             } catch (exception: Exception) {
                                 error = exception.message ?: "Não foi possível executar a tarefa no Android."
                             } finally {
