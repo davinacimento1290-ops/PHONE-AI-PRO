@@ -74,7 +74,7 @@ async def assistant_message(body: MessageRequest):
         raise HTTPException(status_code=502, detail=str(exc))
 
 
-@app.post("/v1/agent/plan", response_model=AgentPlanResponse)
+@app.post("/v1/agent/plan", response_model=AgentPlanResponse, response_model_exclude_none=True)
 async def agent_plan(body: AgentPlanRequest):
     try:
         plan = await plan_agent_task(
