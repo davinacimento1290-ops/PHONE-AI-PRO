@@ -105,10 +105,11 @@ class AssistantRepository {
                 val target = item.optString("target").takeIf { it.isNotBlank() }
                 val text = item.optString("text").takeIf { it.isNotBlank() }
                 val direction = item.optString("direction").takeIf { it.isNotBlank() }
+                val elementIndex = item.optInt("element_index", -1).takeIf { it > 0 }
                 require(action != "open_app" || appName != null) {
                     "O plano não informou qual aplicativo abrir."
                 }
-                require(action != "tap" || target != null) {
+                require(action != "tap" || target != null || elementIndex != null) {
                     "O plano não identificou o controle visível."
                 }
                 require(action != "type_text" || (target != null && text != null && text.length <= 200)) {
@@ -123,7 +124,8 @@ class AssistantRepository {
                     reason = item.optString("reason").take(120),
                     target = target,
                     text = text,
-                    direction = direction
+                    direction = direction,
+                    elementIndex = elementIndex
                 )
             }
         }
@@ -137,5 +139,6 @@ data class AgentAction(
     val reason: String,
     val target: String? = null,
     val text: String? = null,
-    val direction: String? = null
+    val direction: String? = null,
+    val elementIndex: Int? = null
 )
