@@ -2,10 +2,15 @@ package com.phoneaipro.phoneuse
 
 import android.accessibilityservice.AccessibilityService
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.phoneaipro.security.FinancialAppGuard
+import com.phoneaipro.phoneuse.engine.AccessibilityTreeReader
+import com.phoneaipro.phoneuse.engine.ScreenSnapshot
+import com.phoneaipro.phoneuse.engine.TreeCompressor
+import com.phoneaipro.phoneuse.engine.UiNode
 import java.lang.ref.WeakReference
 import java.text.Normalizer
 import java.util.ArrayDeque
@@ -320,6 +325,8 @@ class PhoneUseAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val MAX_NODES = 350
+        private const val SCREEN_READ_BUDGET_MS = 1800L
+        private const val MAX_SCREEN_ELEMENTS = 180
         private const val MAX_TEXT_LENGTH = 12000
         private const val MAX_SCREEN_LINES = 100
         private const val MAX_PARENT_DEPTH = 4
@@ -342,28 +349,50 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         fun readSafeScreen(): SafeScreenSnapshot {
             val service = activeService?.get()
                 ?: return SafeScreenSnapshot(false, reason = "Ative o serviço de acessibilidade do PHONE AI PRO.")
-            val inspection = service.inspectActiveScreen()
-                ?: return SafeScreenSnapshot(false, reason = "A tela atual não pôde ser lida.")
-            try {
-                val decision = FinancialAppGuard.inspect(
-                    inspection.packageName, inspection.visibleTexts, inspection.complete
+            val metrics = service.resources.displayMetrics
+            val snapshot = try {
+                AccessibilityTreeReader(service).snapshot(
+                    metrics.widthPixels,
+                    metrics.heightPixels,
+                    metrics.density,
+                    SystemClock.uptimeMillis() + SCREEN_READ_BUDGET_MS,
+                    AccessibilityTreeReader.MAX_NODES
                 )
-                if (decision.blocked) {
-                    return SafeScreenSnapshot(false, reason = decision.reason)
-                }
-                if (inspection.lines.isEmpty()) {
-                    return SafeScreenSnapshot(false, reason = "A tela não contém controles de texto verificáveis.")
-                }
-                val content = buildString {
-                    append("app: ")
-                    append(inspection.packageName)
-                    append('\n')
-                    append(inspection.lines.joinToString("\n"))
-                }.take(MAX_TEXT_LENGTH)
-                return SafeScreenSnapshot(true, content)
-            } finally {
-                inspection.recycle()
+            } catch (_: Exception) {
+                return SafeScreenSnapshot(false, reason = "A árvore de acessibilidade não pôde ser lida.")
             }
+
+            if (snapshot.truncated) {
+                return SafeScreenSnapshot(false, reason = "A tela é grande ou lenta demais para uma leitura completa; por segurança, a ação foi bloqueada.")
+            }
+            if (snapshot.ownAppInFront || snapshot.activeIsSystem || snapshot.packageName.isNullOrBlank()) {
+                return SafeScreenSnapshot(false, reason = "Não há uma tela de aplicativo externo verificável.")
+            }
+
+            val visibleTexts = ArrayList<CharSequence?>()
+            fun collectSafeText(node: UiNode) {
+                if (!node.visibleToUser || node.covered || node.password) return
+                if (!node.editable) node.text?.let(visibleTexts::add)
+                node.contentDescription?.let(visibleTexts::add)
+                node.hint?.let(visibleTexts::add)
+                node.children.forEach(::collectSafeText)
+            }
+            snapshot.roots.forEach(::collectSafeText)
+
+            val decision = FinancialAppGuard.inspect(
+                snapshot.packageName,
+                visibleTexts,
+                complete = true
+            )
+            if (decision.blocked) {
+                return SafeScreenSnapshot(false, reason = decision.reason)
+            }
+
+            val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
+            if (compressed.elements.isEmpty()) {
+                return SafeScreenSnapshot(false, reason = "A tela não contém controles visíveis que possam ser verificados.")
+            }
+            return SafeScreenSnapshot(true, compressed.text.take(MAX_TEXT_LENGTH))
         }
 
         fun performSafeTap(target: String): String =
