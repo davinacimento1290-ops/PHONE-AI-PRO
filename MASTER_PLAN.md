@@ -54,7 +54,7 @@
 ## Estado desta branch
 A branch `feature/chat-history-room` contém histórico local, seleção de provedor, adaptadores Gemini/OpenRouter e um monitor local de proteção financeira. O monitor apenas classifica e sinaliza telas localmente; ainda não interrompe ações de um agente porque o loop de automação não foi implementado. Não toca, digita, rola, captura screenshots nem executa tarefas. O loop Phone Use, o painel flutuante e o Stop ainda não foram implementados.
 
-A URL da API deve ser configurada no app e as chaves dos provedores devem ser definidas no ambiente do backend:
+## Entrega de voz desta atualização\nA entrada de voz usa SpeechRecognizer em pt-BR e pede RECORD_AUDIO no momento do uso. A leitura de respostas usa TextToSpeech local. Não há gravação contínua nem envio de áudio bruto pelo app.\n\n## Limites ainda pendentes\nA memória inteligente ainda não está integrada; não salvará preferências automaticamente. Visão de tela e agente de ações continuam desativados: só poderão ser habilitados depois de uma barreira financeira fail-closed compartilhada entre captura, planejamento e execução, com confirmação, botão Stop e verificação do resultado. A classificação atual sinaliza telas, mas não constitui essa barreira.\n\nNenhum teste ou build foi executado.\n\nA URL da API deve ser configurada no app e as chaves dos provedores devem ser definidas no ambiente do backend:
 - `GEMINI_API_KEY` e `GEMINI_MODEL`
 - `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` e opcionalmente `OPENROUTER_BASE_URL`
 
