@@ -16,7 +16,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
-import com.phoneaipro.R
 
 /** Visible foreground overlay for explicitly requested tasks. */
 class FloatingAssistantService : Service() {
@@ -59,7 +58,7 @@ class FloatingAssistantService : Service() {
     }
     private fun notification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("PHONE AI PRO ativo")
             .setContentText("Assistente de tarefas em execução.")
             .setOngoing(true).setCategory(NotificationCompat.CATEGORY_SERVICE).build()
