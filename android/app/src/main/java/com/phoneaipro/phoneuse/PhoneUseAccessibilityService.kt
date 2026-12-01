@@ -228,7 +228,11 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 return if (candidates.isEmpty()) "ERRO: Não encontrei um controle clicável chamado '$target' nesta tela."
                 else "ERRO: Encontrei mais de um controle chamado '$target'; não vou escolher no escuro."
             }
-            return if (clickNodeOrParent(candidates.single())) "OK: Toque realizado em '$target'."
+            val selected = candidates.single()
+            if (labels(selected).any { BLOCKED_TAP_WORDS.containsMatchIn(it) }) {
+                return "ERRO: O rótulo real do controle indica uma ação sensível; o toque foi bloqueado."
+            }
+            return if (clickNodeOrParent(selected)) "OK: Toque realizado em '$target'."
             else "ERRO: O Android recusou o toque em '$target'."
         } finally {
             inspection.recycle()
@@ -239,7 +243,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (target.isBlank() || target.length > MAX_TARGET_LENGTH || value.isBlank() ||
             value.length > MAX_TYPED_LENGTH || value.contains('\n') || value.contains('\r')
         ) return "ERRO: Campo ou texto inválido."
-        if (!SEARCH_FIELD_WORDS.containsMatchIn(target)) {
+        if (BLOCKED_TAP_WORDS.containsMatchIn(target) || !SEARCH_FIELD_WORDS.containsMatchIn(target)) {
             return "ERRO: Só é permitido preencher campos identificados como busca ou endereço."
         }
         val inspection = inspectActiveScreen() ?: return "ERRO: Não foi possível ler a tela atual."
@@ -250,7 +254,9 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
             val candidates = inspection.nodes.filter {
                 it.isVisibleToUser && it.isEditable && !it.isPassword && matchesTarget(it, target) &&
-                    labels(it).any { label -> SEARCH_FIELD_WORDS.containsMatchIn(label) }
+                    labels(it).any { label ->
+                        SEARCH_FIELD_WORDS.containsMatchIn(label) && !BLOCKED_TAP_WORDS.containsMatchIn(label)
+                    }
             }
             if (candidates.size != 1) {
                 return if (candidates.isEmpty()) "ERRO: Não encontrei um campo de busca editável chamado '$target'."
@@ -286,8 +292,8 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                     (target.isNullOrBlank() || matchesTarget(node, target))
             }
             if (candidates.isEmpty()) return "ERRO: Não encontrei uma lista rolável nesta tela."
-            if (!target.isNullOrBlank() && candidates.size != 1) {
-                return "ERRO: A lista indicada não é única; a rolagem foi cancelada."
+            if (candidates.size != 1) {
+                return "ERRO: A lista rolável não foi identificada de forma única; a rolagem foi cancelada."
             }
             val action = if (direction == "down") {
                 AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
