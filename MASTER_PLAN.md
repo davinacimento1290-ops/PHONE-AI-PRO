@@ -51,10 +51,11 @@
 - [x] Revalidar a tela após cada ação e interromper quando ela não puder ser verificada.
 - [x] Detectar repetição contínua da mesma tela para evitar loops.
 - [x] Omitir conteúdo digitado dos registros de etapas.
-- [x] Criar testes unitários isolados para o núcleo (ainda não executados no CI).
+- [x] Criar testes unitários isolados para o núcleo e registry (ainda não executados no CI).
 - [ ] Implementar política de ação injetável e testável, mantendo as proteções Android locais como autoridade final.
 - [ ] Implementar journal de tela e histórico persistente de tarefas em Room.
-- [ ] Criar registry de ferramentas e módulos concretos de navegação, leitura e interação.
+- [x] Criar registry modular com roteamento único por ação e rejeição de módulos/ações duplicados.
+- [ ] Criar módulos concretos de navegação, leitura e interação.
 - [ ] Criar adaptadores Android para as portas do núcleo.
 - [ ] Integrar AgentLoopCore ao fluxo de chat sem duplicar a lógica existente em MainActivity.
 - [ ] Executar testes unitários Kotlin e testes backend.
