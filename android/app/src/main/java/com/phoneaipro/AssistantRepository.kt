@@ -98,7 +98,7 @@ class AssistantRepository {
             (0 until steps.length()).map { index ->
                 val item = steps.getJSONObject(index)
                 val action = item.optString("action")
-                require(action in setOf("open_app", "go_home", "go_back", "tap", "type_text", "scroll")) {
+                require(action in setOf("open_app", "go_home", "go_back", "tap", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe")) {
                     "O plano contém uma ação não permitida."
                 }
                 val appName = item.optString("app_name").takeIf { it.isNotBlank() }
@@ -106,6 +106,15 @@ class AssistantRepository {
                 val text = item.optString("text").takeIf { it.isNotBlank() }
                 val direction = item.optString("direction").takeIf { it.isNotBlank() }
                 val elementIndex = item.optInt("element_index", -1).takeIf { it > 0 }
+                val x1 = item.optInt("x1", -1).takeIf { it >= 0 }
+                val y1 = item.optInt("y1", -1).takeIf { it >= 0 }
+                val x2 = item.optInt("x2", -1).takeIf { it >= 0 }
+                val y2 = item.optInt("y2", -1).takeIf { it >= 0 }
+                val centerX = item.optInt("center_x", -1).takeIf { it >= 0 }
+                val centerY = item.optInt("center_y", -1).takeIf { it >= 0 }
+                val zoomIn = if (item.has("zoom_in")) item.optBoolean("zoom_in") else null
+                val degrees = item.optInt("degrees", 0).takeIf { it != 0 }
+                val durationMs = item.optLong("duration_ms", 350L)
                 require(action != "open_app" || appName != null) {
                     "O plano não informou qual aplicativo abrir."
                 }
@@ -118,6 +127,18 @@ class AssistantRepository {
                 require(action != "scroll" || direction in setOf("up", "down")) {
                     "O plano informou uma direção de rolagem inválida."
                 }
+                require(action != "swipe" || (x1 != null && y1 != null && x2 != null && y2 != null)) {
+                    "O plano não informou as coordenadas do gesto."
+                }
+                require(action != "pinch" || (centerX != null && centerY != null && zoomIn != null)) {
+                    "O plano não informou o centro e a direção do zoom."
+                }
+                require(action != "rotate" || (centerX != null && centerY != null && degrees != null)) {
+                    "O plano não informou o centro e o ângulo da rotação."
+                }
+                require(action != "two_finger_swipe" || (x1 != null && y1 != null && x2 != null && y2 != null)) {
+                    "O plano não informou as coordenadas do gesto de dois dedos."
+                }
                 AgentAction(
                     action = action,
                     appName = appName,
@@ -125,7 +146,10 @@ class AssistantRepository {
                     target = target,
                     text = text,
                     direction = direction,
-                    elementIndex = elementIndex
+                    elementIndex = elementIndex,
+                    x1 = x1, y1 = y1, x2 = x2, y2 = y2,
+                    centerX = centerX, centerY = centerY, zoomIn = zoomIn,
+                    degrees = degrees, durationMs = durationMs
                 )
             }
         }
@@ -140,5 +164,14 @@ data class AgentAction(
     val target: String? = null,
     val text: String? = null,
     val direction: String? = null,
-    val elementIndex: Int? = null
+    val elementIndex: Int? = null,
+    val x1: Int? = null,
+    val y1: Int? = null,
+    val x2: Int? = null,
+    val y2: Int? = null,
+    val centerX: Int? = null,
+    val centerY: Int? = null,
+    val zoomIn: Boolean? = null,
+    val degrees: Int? = null,
+    val durationMs: Long = 350L
 )
