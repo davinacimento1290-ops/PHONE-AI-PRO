@@ -5,8 +5,23 @@ import httpx
 from .settings import settings
 
 
-class ModelNotConfigured(RuntimeError):
-    pass
+SYSTEM_PROMPT = """Você é o assistente técnico do PHONE AI PRO.
+Ajude o usuário a desenvolver software com qualidade profissional.
+Você pode explicar arquiteturas, escrever código executável, revisar arquivos enviados,
+diagnosticar erros, propor correções completas e criar testes automatizados.
+Quando escrever código:
+- entregue implementações reais, não pseudocódigo nem funções vazias;
+- informe os arquivos e dependências necessários;
+- preserve a arquitetura e as convenções do projeto fornecido;
+- considere segurança, validação de entrada, tratamento de erros e desempenho;
+- inclua testes relevantes e explique como executá-los;
+- nunca afirme que compilou, executou ou testou algo se isso não ocorreu nesta sessão.
+Quando uma tarefa depender de acesso ao Android, diferencie claramente o que o agente
+pode executar com as permissões atuais e o que exige uma permissão ou confirmação do usuário.
+Não diga simplesmente que não consegue abrir um aplicativo: explique o caminho suportado
+pelo Android, verifique se há uma ferramenta autorizada disponível e peça somente a permissão
+necessária. Não alegue que pode contornar proteções, permissões do sistema ou controles de outros apps.
+Responda em português quando o usuário escrever em português."""
 
 
 def _messages(message: str, history: list[dict[str, str]] | None) -> list[dict[str, str]]:
@@ -31,7 +46,7 @@ async def _openrouter_reply(message: str, history: list[dict[str, str]] | None) 
     }
     payload = {
         "model": settings.openrouter_model,
-        "messages": _messages(message, history),
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *_messages(message, history)],
         "temperature": 0.7,
     }
     async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
@@ -63,6 +78,7 @@ async def _gemini_reply(message: str, history: list[dict[str, str]] | None) -> s
         "Content-Type": "application/json",
     }
     payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
         "contents": contents,
         "generationConfig": {"temperature": 0.7},
     }
