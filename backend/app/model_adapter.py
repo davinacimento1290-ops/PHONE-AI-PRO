@@ -5,6 +5,10 @@ import httpx
 from .settings import settings
 
 
+class ModelNotConfigured(RuntimeError):
+    pass
+
+
 SYSTEM_PROMPT = """Você é o assistente técnico do PHONE AI PRO.
 Ajude o usuário a desenvolver software com qualidade profissional.
 Você pode explicar arquiteturas, escrever código executável, revisar arquivos enviados,
