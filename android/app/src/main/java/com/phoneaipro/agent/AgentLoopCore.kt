@@ -138,7 +138,7 @@ class AgentLoopCore(
                 )
             } ?: return result(AgentRunStatus.COMPLETED, records, "O planejador concluiu a tarefa.")
 
-            val validationError = validate(action)
+            val validationError = AgentActionPolicy.validate(action)
             if (validationError != null) {
                 return result(AgentRunStatus.BLOCKED, records, validationError)
             }
@@ -235,26 +235,6 @@ class AgentLoopCore(
             AgentRunStatus.STEP_LIMIT_REACHED, records,
             "A tarefa atingiu o limite de ${request.maxActions} ações."
         )
-    }
-
-    private fun validate(action: AgentAction): String? {
-        if (action.action !in ALLOWED_ACTIONS) return "Ação não permitida: ${action.action}."
-        if (action.reason.length > 120) return "A justificativa da ação excedeu o limite."
-        return when (action.action) {
-            "open_app" -> if (action.appName.isNullOrBlank() || action.appName.length > 80)
-                "Nome de aplicativo inválido." else null
-            "tap" -> if (action.target.isNullOrBlank() || action.target.length > 120)
-                "Alvo de toque inválido." else null
-            "type_text" -> when {
-                action.target.isNullOrBlank() || action.target.length > 120 -> "Campo de texto inválido."
-                action.text.isNullOrBlank() || action.text.length > 200 -> "Texto de entrada inválido."
-                action.text.contains('\n') || action.text.contains('\r') -> "Texto de entrada inválido."
-                else -> null
-            }
-            "scroll" -> if (action.direction !in setOf("up", "down")) "Direção de rolagem inválida." else null
-            "go_back", "go_home" -> null
-            else -> "Ação não permitida."
-        }
     }
 
     private fun safeStepSummary(action: AgentAction, result: String): String {
