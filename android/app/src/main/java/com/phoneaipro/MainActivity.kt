@@ -140,6 +140,10 @@ private fun PhoneAIChat(store: ChatStore) {
                         error = null
                         try {
                             val engine = PhoneTaskEngine(appContext)
+                            if (!FloatingAssistantService.beginTask(appContext, "Preparando tarefa")) {
+                                error = "Permita Exibir sobre outros apps para usar o assistente flutuante."
+                                return@launch
+                            }
                             for ((index, step) in approved.withIndex()) {
                                 if (FloatingAssistantService.isStopRequested(appContext)) {
                                     error = "Tarefa cancelada pelo usuário."
@@ -158,6 +162,9 @@ private fun PhoneAIChat(store: ChatStore) {
                         } catch (exception: Exception) {
                             error = exception.message ?: "Falha ao executar o plano."
                         } finally {
+                            if (!FloatingAssistantService.isStopRequested(appContext)) {
+                                FloatingAssistantService.stop(appContext)
+                            }
                             loading = false
                         }
                     }
