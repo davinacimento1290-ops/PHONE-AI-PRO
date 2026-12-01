@@ -43,6 +43,27 @@
 - [ ] Integrar resolução de nós por caminho/posição ao executor de toque, digitação e rolagem.
 - [ ] Portar gestos avançados apenas depois de validação de risco, limites de tela e testes reais.
 
+
+## Núcleo do agente independente (antes da integração)
+- [x] Criar AgentLoopCore Kotlin independente da interface e de dependências do OpenPhoneUse.
+- [x] Definir portas injetáveis para planejador, leitura de tela, executor, aprovação, cancelamento e estabilização da interface.
+- [x] Limitar cada execução a no máximo 15 ações e exigir aprovação para cada ação.
+- [x] Revalidar a tela após cada ação e interromper quando ela não puder ser verificada.
+- [x] Detectar repetição contínua da mesma tela para evitar loops.
+- [x] Omitir conteúdo digitado dos registros de etapas.
+- [x] Criar testes unitários isolados para o núcleo (ainda não executados no CI).
+- [ ] Implementar política de ação injetável e testável, mantendo as proteções Android locais como autoridade final.
+- [ ] Implementar journal de tela e histórico persistente de tarefas em Room.
+- [ ] Criar registry de ferramentas e módulos concretos de navegação, leitura e interação.
+- [ ] Criar adaptadores Android para as portas do núcleo.
+- [ ] Integrar AgentLoopCore ao fluxo de chat sem duplicar a lógica existente em MainActivity.
+- [ ] Executar testes unitários Kotlin e testes backend.
+- [ ] Fazer uma única compilação Android completa após terminar a integração.
+- [ ] Validar ações no aparelho real.
+
+## Observação sobre o benchmark OpenPhoneUse
+O repositório de referência usa a pasta `bench/`, com `bench/run.py` e `bench/score.py`; não há uma pasta `banco/` na árvore pública atual. O runner original do OpenPhoneUse é um harness de benchmark de dispositivo e depende de ADB, do package `com.phoneuse`, broadcasts de debug e leitura de `chat.db`. O runner atual do PHONE AI PRO foi separado disso e chama a API de planejamento; ele mede o planejador, não a execução física no Android.
+
 ## Fase 3 — Phone Use / Agente Android
 - [x] Endpoint de planejamento estruturado POST /v1/agent/plan.
 - [x] Planejamento de uma única próxima ação por chamada.
