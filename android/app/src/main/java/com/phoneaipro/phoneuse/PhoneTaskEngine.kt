@@ -39,38 +39,51 @@ class PhoneTaskEngine(private val context: Context) {
     }
 
     fun executeAgentAction(action: AgentAction, stepNumber: Int, totalSteps: Int): String {
-        if (FloatingAssistantService.isStopRequested(context)) return "Tarefa cancelada."
+        if (FloatingAssistantService.isStopRequested(context)) return "ERRO: Tarefa cancelada."
         if (!Settings.canDrawOverlays(context)) {
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-            return "Permita Exibir sobre outros apps e tente novamente."
+            return "ERRO: Permita Exibir sobre outros apps e tente novamente."
         }
         FloatingAssistantService.start(context, "Etapa $stepNumber/$totalSteps: ${action.reason}".take(120))
         return when (action.action) {
             "open_app" -> {
-                val requested = action.appName ?: return "Plano inválido: nome do aplicativo ausente."
+                val requested = action.appName ?: return "ERRO: Nome do aplicativo ausente."
                 val app = catalog.findSafeApp(requested)
-                    ?: return "Aplicativo '$requested' não encontrado ou bloqueado pela proteção financeira."
+                    ?: return "ERRO: Aplicativo '$requested' não encontrado ou bloqueado pela proteção financeira."
                 if (FinancialAppGuard.inspectPackage(app.packageName).blocked) {
-                    return "Ação bloqueada pela proteção financeira."
+                    return "ERRO: Ação bloqueada pela proteção financeira."
                 }
                 val launch = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                    ?: return "Não foi possível abrir ${app.label}."
+                    ?: return "ERRO: Não foi possível abrir ${app.label}."
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launch)
-                "Aberto: ${app.label}."
+                "OK: Aberto: ${app.label}."
             }
             "go_back", "go_home" -> {
                 val success = PhoneUseAccessibilityService.performGuardedNavigation(action.action)
                 if (success) {
-                    if (action.action == "go_back") "Voltou uma tela." else "Foi para a tela inicial."
+                    if (action.action == "go_back") "OK: Voltou uma tela." else "OK: Foi para a tela inicial."
                 } else {
-                    "Navegação bloqueada: ative a acessibilidade e confirme que a tela atual pode ser verificada com segurança."
+                    "ERRO: Navegação bloqueada. Ative a acessibilidade e confirme que a tela pode ser verificada."
                 }
             }
-            else -> "Ação não permitida pelo PHONE AI PRO."
+            "tap" -> {
+                val target = action.target ?: return "ERRO: O plano não informou qual controle tocar."
+                PhoneUseAccessibilityService.performSafeTap(target)
+            }
+            "type_text" -> {
+                val target = action.target ?: return "ERRO: O plano não informou o campo de busca."
+                val value = action.text ?: return "ERRO: O plano não informou o texto de busca."
+                PhoneUseAccessibilityService.performSafeText(target, value)
+            }
+            "scroll" -> {
+                val direction = action.direction ?: return "ERRO: Direção de rolagem ausente."
+                PhoneUseAccessibilityService.performSafeScroll(direction, action.target)
+            }
+            else -> "ERRO: Ação não permitida pelo PHONE AI PRO."
         }
     }
 
