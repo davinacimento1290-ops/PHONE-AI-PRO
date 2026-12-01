@@ -119,7 +119,8 @@ object PhoneAgentRuntime {
             NavigationAgentModule(context),
             TapAgentModule(context),
             SearchInputAgentModule(context),
-            ScrollAgentModule(context)
+            ScrollAgentModule(context),
+            GestureAgentModule(context)
         )
         return AgentLoopCore(
             planner = RepositoryAgentPlannerPort(repository, provider, apiBaseUrl),
