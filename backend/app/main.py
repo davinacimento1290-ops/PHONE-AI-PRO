@@ -26,14 +26,20 @@ class MessageResponse(BaseModel):
     reply: str
 
 class AgentPlanStep(BaseModel):
-    action: Literal["open_app", "go_home", "go_back"]
+    action: Literal["open_app", "go_home", "go_back", "tap", "type_text", "scroll"]
     reason: str = Field(max_length=120)
     app_name: str | None = Field(default=None, max_length=80)
+    target: str | None = Field(default=None, max_length=120)
+    text: str | None = Field(default=None, max_length=200)
+    direction: Literal["up", "down"] | None = None
 
 
 class AgentPlanRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     provider: Literal["gemini", "openrouter"] = "gemini"
+    screen_context: str = Field(default="", max_length=10000)
+    completed_steps: list[str] = Field(default_factory=list, max_length=15)
+    continuation: bool = False
 
 
 class AgentPlanResponse(BaseModel):
@@ -71,7 +77,13 @@ async def assistant_message(body: MessageRequest):
 @app.post("/v1/agent/plan", response_model=AgentPlanResponse)
 async def agent_plan(body: AgentPlanRequest):
     try:
-        plan = await plan_agent_task(body.message.strip(), body.provider)
+        plan = await plan_agent_task(
+            body.message.strip(),
+            body.provider,
+            body.screen_context,
+            body.completed_steps,
+            body.continuation,
+        )
         return AgentPlanResponse(**plan)
     except httpx.TimeoutException:
         raise HTTPException(status_code=504, detail="Tempo limite do planejador excedido.")
