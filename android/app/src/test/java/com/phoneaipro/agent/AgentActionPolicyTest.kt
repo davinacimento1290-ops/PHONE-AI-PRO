@@ -43,4 +43,21 @@ class AgentActionPolicyTest {
             )
         )
     }
+    @Test fun acceptsAValidatedNumberedScreenTarget() {
+        assertNull(
+            AgentActionPolicy.validate(
+                AgentAction("tap", null, "Abrir item visível", elementIndex = 12)
+            )
+        )
+    }
+
+    @Test fun rejectsOutOfRangeNumberedScreenTarget() {
+        assertEquals(
+            "Número de elemento inválido.",
+            AgentActionPolicy.validate(
+                AgentAction("tap", null, "Tocar item", elementIndex = 181)
+            )
+        )
+    }
+
 }
