@@ -1,5 +1,7 @@
 name: Android CI
 on:
+  push:
+    branches: [feature/chat-history-room]
   pull_request:
     branches: [main]
 jobs:
