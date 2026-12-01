@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.2.0"
-        buildConfigField("String", "API_BASE_URL", "\"\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://phone-ai-pro-api-production.up.railway.app\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
