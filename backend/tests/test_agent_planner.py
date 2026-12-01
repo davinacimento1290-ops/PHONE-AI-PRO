@@ -46,7 +46,7 @@ def test_agent_plan_endpoint_returns_validated_plan():
     planner.assert_awaited_once_with("Abra o YouTube", "openrouter")
 
 
-def test_agent_plan_endpoint_rejects_empty_plan():
+def test_agent_plan_endpoint_returns_empty_plan_when_request_is_unsupported():
     with patch("app.main.plan_agent_task", new_callable=AsyncMock) as planner:
         planner.return_value = {"steps":[]}
         response = client.post("/v1/agent/plan", json={"message":"Faça tudo", "provider":"gemini"})
