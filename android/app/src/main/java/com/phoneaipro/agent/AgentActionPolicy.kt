@@ -26,9 +26,10 @@ object AgentActionPolicy {
                 else -> null
             }
             "tap" -> when {
-                action.target.isNullOrBlank() -> "Alvo de toque ausente."
-                action.target.length > MAX_TARGET_LENGTH -> "Alvo de toque inválido."
-                sensitiveTarget.containsMatchIn(action.target) ->
+                action.target.isNullOrBlank() && action.elementIndex == null -> "Alvo de toque ausente."
+                action.target != null && action.target.length > MAX_TARGET_LENGTH -> "Alvo de toque inválido."
+                action.elementIndex != null && action.elementIndex !in 1..180 -> "Número de elemento inválido."
+                action.target != null && sensitiveTarget.containsMatchIn(action.target) ->
                     "O alvo pode executar uma operação sensível; a ação foi bloqueada."
                 else -> null
             }
