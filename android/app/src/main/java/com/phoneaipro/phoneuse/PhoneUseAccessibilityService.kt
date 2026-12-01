@@ -1,6 +1,8 @@
 package com.phoneaipro.phoneuse
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -299,6 +301,105 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun safeGesture(block: () -> GestureDescription?): String {
+        val inspection = inspectActiveScreen()
+            ?: return "ERRO: Não foi possível verificar a tela antes do gesto."
+        try {
+            if (!inspection.complete) return "ERRO: A tela está incompleta; gesto cancelado."
+            val decision = FinancialAppGuard.inspect(
+                inspection.packageName, inspection.visibleTexts, complete = true
+            )
+            if (decision.blocked) return "ERRO: " + (decision.reason ?: "Gesto bloqueado pela proteção.")
+            val gesture = block() ?: return "ERRO: Coordenadas ou limites do gesto inválidos."
+            return if (dispatchGesture(gesture, null, null)) {
+                "OK: Gesto enviado ao Android."
+            } else {
+                "ERRO: O Android recusou o gesto."
+            }
+        } catch (_: Exception) {
+            return "ERRO: Não foi possível executar o gesto."
+        } finally {
+            inspection.recycle()
+        }
+    }
+
+    private fun gestureEdges(): EdgeGuard.Edges {
+        val metrics = resources.displayMetrics
+        fun dp(value: Int) = (value * metrics.density).toInt().coerceAtLeast(1)
+        return EdgeGuard.Edges(
+            metrics.widthPixels, metrics.heightPixels,
+            side = dp(24), top = dp(24), bottom = dp(32)
+        )
+    }
+
+    private fun gesturePath(stroke: EdgeGuard.Stroke): Path = Path().apply {
+        moveTo(stroke.x1.toFloat(), stroke.y1.toFloat())
+        lineTo(stroke.x2.toFloat(), stroke.y2.toFloat())
+    }
+
+    private fun safeSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String {
+        if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
+        return safeGesture {
+            val e = gestureEdges()
+            val stroke = EdgeGuard.keepOff(
+                EdgeGuard.Stroke(x1, y1, x2, y2), e.width, e.height, e.side, e.top, e.bottom
+            )
+            GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(gesturePath(stroke), 0, durationMs))
+                .build()
+        }
+    }
+
+    private fun safePinch(x: Int, y: Int, zoomIn: Boolean, durationMs: Long): String {
+        if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
+        return safeGesture {
+            val e = gestureEdges()
+            val (a, b) = EdgeGuard.pinch(x, y, zoomIn, e.width, e.height, e.side, e.top, e.bottom)
+            GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(gesturePath(a), 0, durationMs))
+                .addStroke(GestureDescription.StrokeDescription(gesturePath(b), 0, durationMs))
+                .build()
+        }
+    }
+
+    private fun safeRotate(x: Int, y: Int, degrees: Int, durationMs: Long): String {
+        if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
+        return safeGesture {
+            val e = gestureEdges()
+            val plan = e.rotate(x, y, degrees) ?: return@safeGesture null
+            fun arc(startAngle: Float) = Path().apply {
+                addArc(
+                    (plan.cx - plan.radius).toFloat(), (plan.cy - plan.radius).toFloat(),
+                    (plan.cx + plan.radius).toFloat(), (plan.cy + plan.radius).toFloat(),
+                    startAngle, plan.degrees.toFloat()
+                )
+            }
+            GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(arc(180f), 0, durationMs))
+                .addStroke(GestureDescription.StrokeDescription(arc(0f), 0, durationMs))
+                .build()
+        }
+    }
+
+    private fun safeTwoFingerSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String {
+        if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
+        return safeGesture {
+            val e = gestureEdges()
+            val plan = e.twoFingerSwipe(x1, y1, x2, y2) ?: return@safeGesture null
+            fun path(offset: Int) = gesturePath(
+                EdgeGuard.keepOff(
+                    EdgeGuard.Stroke(
+                        plan.x1 + offset, plan.y1, plan.x2 + offset, plan.y2
+                    ), e.width, e.height, e.side, e.top, e.bottom
+                )
+            )
+            GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path(-plan.halfSpacing), 0, durationMs))
+                .addStroke(GestureDescription.StrokeDescription(path(plan.halfSpacing), 0, durationMs))
+                .build()
+        }
+    }
+
     private fun safeType(target: String, value: String): String {
         if (target.isBlank() || target.length > MAX_TARGET_LENGTH || value.isBlank() ||
             value.length > MAX_TYPED_LENGTH || value.contains('\n') || value.contains('\r')
@@ -382,6 +483,8 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         private const val MAX_PARENT_DEPTH = 4
         private const val MAX_TARGET_LENGTH = 120
         private const val MAX_TYPED_LENGTH = 200
+        private const val MIN_GESTURE_MS = 120L
+        private const val MAX_GESTURE_MS = 1800L
 
         private val BLOCKED_TAP_WORDS = Regex(
             "(?i)\\b(send|enviar|share|compartilhar|submit|publicar|postar|pagar|pay|pix|comprar|buy|purchase|cart|carrinho|checkout|order|pedido|subscribe|assinar|finalizar|excluir|delete|apagar|remover|confirmar|confirm|aceitar|allow|permiss[aã]o|permission|senha|password|security|seguran[cç]a|privacy|privacidade|transferir|transfer[eê]ncia|login|logout|sair da conta)\\b"
@@ -453,6 +556,22 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             activeService?.get()?.safeTapByIndex(index) ?: "ERRO: Serviço de acessibilidade indisponível."
 
         fun currentScreenRevision(): Long = screenRevision.get()
+
+        fun performSafeSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
+            activeService?.get()?.safeSwipe(x1, y1, x2, y2, durationMs)
+                ?: "ERRO: Serviço de acessibilidade indisponível."
+
+        fun performSafePinch(x: Int, y: Int, zoomIn: Boolean, durationMs: Long): String =
+            activeService?.get()?.safePinch(x, y, zoomIn, durationMs)
+                ?: "ERRO: Serviço de acessibilidade indisponível."
+
+        fun performSafeRotate(x: Int, y: Int, degrees: Int, durationMs: Long): String =
+            activeService?.get()?.safeRotate(x, y, degrees, durationMs)
+                ?: "ERRO: Serviço de acessibilidade indisponível."
+
+        fun performSafeTwoFingerSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
+            activeService?.get()?.safeTwoFingerSwipe(x1, y1, x2, y2, durationMs)
+                ?: "ERRO: Serviço de acessibilidade indisponível."
 
         fun performSafeText(target: String, value: String): String =
             activeService?.get()?.safeType(target, value) ?: "ERRO: Serviço de acessibilidade indisponível."
