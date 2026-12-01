@@ -3,6 +3,8 @@ package com.phoneaipro
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -53,6 +55,20 @@ private fun PhoneAIChat(store: ChatStore) {
     var selectedProvider by remember { mutableStateOf(preferences.getString("provider", "gemini") ?: "gemini") }
     var apiBaseUrl by remember { mutableStateOf(preferences.getString("api_base_url", BuildConfig.API_BASE_URL).orEmpty()) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var voiceModeEnabled by remember { mutableStateOf(preferences.getBoolean("voice_mode_enabled", false)) }
+    var speakPendingReply by remember { mutableStateOf(false) }
+    var ttsReady by remember { mutableStateOf(false) }
+    val ttsEngine = remember {
+        TextToSpeech(appContext) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+        }
+    }
+    DisposableEffect(ttsEngine) {
+        onDispose {
+            ttsEngine.stop()
+            ttsEngine.shutdown()
+        }
+    }
     val conversations by store.conversations().collectAsState(initial = emptyList())
     var selectedId by remember { mutableStateOf<String?>(null) }
     val messageFlow = remember(selectedId) {
@@ -68,6 +84,20 @@ private fun PhoneAIChat(store: ChatStore) {
     var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val selectedConversation = conversations.firstOrNull { it.id == selectedId }
+
+    LaunchedEffect(speakPendingReply, voiceModeEnabled, ttsReady, messages.lastOrNull()?.id) {
+        val latest = messages.lastOrNull()
+        if (speakPendingReply && voiceModeEnabled && ttsReady && latest?.role == "assistant") {
+            ttsEngine.language = Locale.forLanguageTag("pt-BR")
+            ttsEngine.speak(
+                latest.content.take(3500),
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "phone-ai-voice-mode"
+            )
+            speakPendingReply = false
+        }
+    }
 
     LaunchedEffect(conversations) {
         if (conversations.isEmpty()) {
@@ -234,6 +264,14 @@ private fun PhoneAIChat(store: ChatStore) {
                         TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
                     },
                     actions = {
+                        TextButton(onClick = {
+                            voiceModeEnabled = !voiceModeEnabled
+                            preferences.edit().putBoolean("voice_mode_enabled", voiceModeEnabled).apply()
+                            if (!voiceModeEnabled) {
+                                ttsEngine.stop()
+                                speakPendingReply = false
+                            }
+                        }) { Text(if (voiceModeEnabled) "🔊 Voz ON" else "🔇 Voz OFF") }
                         TextButton(onClick = { settingsOpen = true }) { Text("Config") }
                         TextButton(onClick = {
                             scope.launch {
@@ -315,6 +353,7 @@ private fun PhoneAIChat(store: ChatStore) {
                                     val context = store.historyForApi(conversationId).dropLast(1)
                                     val reply = assistant.send(prompt, context, selectedProvider, apiBaseUrl)
                                     store.addMessage(conversationId, "assistant", reply)
+                                    speakPendingReply = voiceModeEnabled
                                 } catch (exception: Exception) {
                                     error = exception.message ?: "Não foi possível obter uma resposta."
                                 } finally {
