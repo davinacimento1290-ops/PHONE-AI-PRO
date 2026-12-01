@@ -22,6 +22,8 @@ import androidx.room.Room
 import com.phoneaipro.data.ChatStore
 import com.phoneaipro.data.ConversationEntity
 import com.phoneaipro.data.PhoneAiDatabase
+import com.phoneaipro.phoneuse.PhoneTaskEngine
+import com.phoneaipro.phoneuse.TaskParseResult
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -79,6 +81,7 @@ private fun PhoneAIChat(store: ChatStore) {
     var input by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pendingPhoneTask by remember { mutableStateOf<TaskParseResult.Ready?>(null) }
     var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
@@ -107,6 +110,26 @@ private fun PhoneAIChat(store: ChatStore) {
         } else if (selectedId == null || conversations.none { it.id == selectedId }) {
             selectedId = conversations.first().id
         }
+    }
+
+    if (pendingPhoneTask != null) {
+        AlertDialog(
+            onDismissRequest = { pendingPhoneTask = null },
+            title = { Text("Confirmar ação no Android") },
+            text = { Text(pendingPhoneTask?.confirmation.orEmpty() + "\n\nA ação só será executada depois da sua confirmação.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val approved = pendingPhoneTask
+                    pendingPhoneTask = null
+                    if (approved != null) {
+                        runCatching { PhoneTaskEngine(appContext).execute(approved.task) }
+                            .onSuccess { error = it }
+                            .onFailure { error = it.message ?: "Não foi possível executar a tarefa." }
+                    }
+                }) { Text("Confirmar") }
+            },
+            dismissButton = { TextButton(onClick = { pendingPhoneTask = null }) { Text("Cancelar") } }
+        )
     }
 
     if (settingsOpen) {
@@ -344,6 +367,18 @@ private fun PhoneAIChat(store: ChatStore) {
                         onClick = {
                             val prompt = input.trim()
                             val conversationId = selectedId ?: return@Button
+                            val taskResult = PhoneTaskEngine(appContext).parse(prompt)
+                            when (taskResult) {
+                                is TaskParseResult.Ready -> {
+                                    pendingPhoneTask = taskResult
+                                    return@Button
+                                }
+                                is TaskParseResult.Rejected -> {
+                                    error = taskResult.reason
+                                    return@Button
+                                }
+                                TaskParseResult.NotACommand -> Unit
+                            }
                             input = ""
                             loading = true
                             error = null
