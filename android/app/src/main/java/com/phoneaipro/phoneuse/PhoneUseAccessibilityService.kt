@@ -286,10 +286,12 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         val live = AccessibilityTreeReader(this).resolve(modelNode)
             ?: return "ERRO: O elemento [$index] mudou de posição; toque cancelado."
         try {
+            val liveLabels = labels(live)
             if (!live.isVisibleToUser || live.isPassword ||
-                labels(live).any { BLOCKED_TAP_WORDS.containsMatchIn(it) } ||
+                liveLabels.none { normalize(it) == normalize(label) } ||
+                liveLabels.any { BLOCKED_TAP_WORDS.containsMatchIn(it) } ||
                 !hasClickableAncestor(live)
-            ) return "ERRO: O controle atual não corresponde a uma ação permitida."
+            ) return "ERRO: O controle atual mudou ou não corresponde ao elemento numerado."
             return if (clickNodeOrParent(live)) "OK: Toque realizado no elemento [$index]."
             else "ERRO: O Android recusou o toque no elemento [$index]."
         } finally {
