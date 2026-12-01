@@ -57,3 +57,17 @@ def test_agent_plan_endpoint_returns_empty_plan_when_request_is_unsupported():
 def test_agent_plan_endpoint_rejects_unknown_provider():
     response = client.post("/v1/agent/plan", json={"message":"Abra app", "provider":"other"})
     assert response.status_code == 422
+
+
+def test_settings_accept_existing_railway_model_variables():
+    from app.settings import Settings
+
+    config = Settings(
+        _env_file=None,
+        MODEL_API_KEY="test-key",
+        MODEL_NAME="openai/test-model",
+        MODEL_BASE_URL="https://openrouter.ai/api/v1",
+    )
+    assert config.openrouter_api_key == "test-key"
+    assert config.openrouter_model == "openai/test-model"
+    assert config.openrouter_base_url == "https://openrouter.ai/api/v1"
