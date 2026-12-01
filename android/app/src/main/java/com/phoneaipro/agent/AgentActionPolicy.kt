@@ -8,7 +8,7 @@ import com.phoneaipro.AgentAction
  */
 object AgentActionPolicy {
     private val allowedActions = setOf(
-        "open_app", "go_home", "go_back", "tap", "type_text", "scroll"
+        "open_app", "go_home", "go_back", "tap", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe"
     )
 
     private val sensitiveTarget = Regex(
@@ -48,6 +48,30 @@ object AgentActionPolicy {
                     "Alvo de rolagem inválido."
                 else -> null
             }
+            "swipe", "two_finger_swipe" -> when {
+                listOf(action.x1, action.y1, action.x2, action.y2).any { it == null || it !in 0..10000 } ->
+                    "Coordenadas de gesto inválidas."
+                action.durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS ->
+                    "Duração de gesto inválida."
+                else -> null
+            }
+            "pinch" -> when {
+                action.centerX == null || action.centerY == null ||
+                    action.centerX !in 0..10000 || action.centerY !in 0..10000 || action.zoomIn == null ->
+                    "Parâmetros de zoom inválidos."
+                action.durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS ->
+                    "Duração de gesto inválida."
+                else -> null
+            }
+            "rotate" -> when {
+                action.centerX == null || action.centerY == null ||
+                    action.centerX !in 0..10000 || action.centerY !in 0..10000 ||
+                    action.degrees == null || action.degrees !in -180..180 || action.degrees == 0 ->
+                    "Parâmetros de rotação inválidos."
+                action.durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS ->
+                    "Duração de gesto inválida."
+                else -> null
+            }
             "go_back", "go_home" -> null
             else -> "Ação não permitida."
         }
@@ -57,5 +81,5 @@ object AgentActionPolicy {
     const val MAX_APP_NAME_LENGTH = 80
     const val MAX_TARGET_LENGTH = 120
     const val MAX_TYPED_LENGTH = 200
-    private val SCROLL_DIRECTIONS = setOf("up", "down")
+    private const val MIN_GESTURE_MS = 120L\n    private const val MAX_GESTURE_MS = 1800L\n    private val SCROLL_DIRECTIONS = setOf("up", "down")
 }
