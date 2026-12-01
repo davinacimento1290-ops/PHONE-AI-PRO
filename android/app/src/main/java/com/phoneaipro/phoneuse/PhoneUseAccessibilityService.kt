@@ -5,14 +5,14 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.phoneaipro.security.FinancialAppGuard
-import java.util.ArrayDeque
+import java.util.ArrayDeque\nimport java.lang.ref.WeakReference
 
 /**
  * Local, read-only safety monitor.
  * It never clicks, types, scrolls, captures screenshots or sends screen data.
  * No autonomous action runner is enabled in this version.
  */
-class PhoneUseAccessibilityService : AccessibilityService() {
+class PhoneUseAccessibilityService : AccessibilityService() {\n    override fun onServiceConnected() {\n        super.onServiceConnected()\n        activeService = WeakReference(this)\n    }\n\n    override fun onDestroy() {\n        if (activeService?.get() === this) activeService = null\n        super.onDestroy()\n    }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Ignore focus/content chatter. A full scan is only useful after a window transition.
         if (event == null) return
