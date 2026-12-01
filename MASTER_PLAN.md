@@ -30,7 +30,7 @@
 - [ ] Leitura de árvore de acessibilidade para tarefas permitidas.
 - [ ] Captura de tela com consentimento explícito e bloqueio financeiro antes da captura.
 - [ ] Verificação da tela e do alvo imediatamente antes de cada ação.
-- [ ] Painel flutuante com progresso real e botão Stop.
+- [x] Painel flutuante inicial com status e botão para fechar o assistente.\n- [ ] Painel flutuante com progresso real por etapa e botão Stop ligado ao executor.
 - [ ] Confirmação explícita de ações sensíveis.
 - [ ] Verificação do resultado após cada ação.
 - [ ] Bloquear telas protegidas ou de classificação ambígua; nunca tentar contornar controles do Android.
@@ -52,9 +52,9 @@
 - [ ] Revisar as regras atuais do Google Play para Accessibility API antes de decidir distribuição.
 
 ## Estado desta branch
-A branch `feature/chat-history-room` contém histórico local, seleção de provedor, adaptadores Gemini/OpenRouter e um monitor local de proteção financeira. O monitor apenas classifica e sinaliza telas localmente; ainda não interrompe ações de um agente porque o loop de automação não foi implementado. Não toca, digita, rola, captura screenshots nem executa tarefas. O loop Phone Use, o painel flutuante e o Stop ainda não foram implementados.
+A branch `feature/chat-history-room` contém histórico local, seleção de provedor, adaptadores Gemini/OpenRouter, monitor local de proteção financeira e a primeira fatia do Phone Use: comandos explícitos para abrir um app não financeiro ou ir à tela inicial, com confirmação. O catálogo exclui pacotes classificados como financeiros. O overlay é um serviço em primeiro plano com notificação e botão para fechar. Ainda não existe planejamento multi-etapas pela IA nem execução de toques, digitação, rolagem ou captura de tela; portanto não é ainda um agente geral de controle do aparelho.
 
-## Entrega de voz desta atualização\nA entrada de voz usa SpeechRecognizer em pt-BR e pede RECORD_AUDIO no momento do uso. A leitura de respostas usa TextToSpeech local. Não há gravação contínua nem envio de áudio bruto pelo app.\n\n## Limites ainda pendentes\nA memória inteligente ainda não está integrada; não salvará preferências automaticamente. Visão de tela e agente de ações continuam desativados: só poderão ser habilitados depois de uma barreira financeira fail-closed compartilhada entre captura, planejamento e execução, com confirmação, botão Stop e verificação do resultado. A classificação atual sinaliza telas, mas não constitui essa barreira.\n\nNenhum teste ou build foi executado.\n\nA URL da API deve ser configurada no app e as chaves dos provedores devem ser definidas no ambiente do backend:
+## Entrega de voz desta atualização\nA entrada de voz usa SpeechRecognizer em pt-BR e pede RECORD_AUDIO no momento do uso. A leitura de respostas usa TextToSpeech local. Não há gravação contínua nem envio de áudio bruto pelo app.\n\n## Limites ainda pendentes\nA memória inteligente ainda não está integrada; não salvará preferências automaticamente. Visão de tela e agente de ações continuam desativados: só poderão ser habilitados depois de uma barreira financeira fail-closed compartilhada entre captura, planejamento e execução, com confirmação, botão Stop e verificação do resultado. A classificação atual sinaliza telas, mas não constitui essa barreira.\n\nNenhum teste ou build foi executado após a implementação inicial do Phone Use. A validação do overlay e dos comandos no aparelho permanece pendente.\n\nA URL da API deve ser configurada no app e as chaves dos provedores devem ser definidas no ambiente do backend:
 - `GEMINI_API_KEY` e `GEMINI_MODEL`
 - `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` e opcionalmente `OPENROUTER_BASE_URL`
 
