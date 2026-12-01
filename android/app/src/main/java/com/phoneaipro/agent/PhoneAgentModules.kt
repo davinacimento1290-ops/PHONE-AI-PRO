@@ -53,8 +53,20 @@ class NavigationAgentModule(context: Context) : PhoneTaskModule(
     actions = setOf("go_back", "go_home")
 )
 
-class ScreenInteractionAgentModule(context: Context) : PhoneTaskModule(
+class TapAgentModule(context: Context) : PhoneTaskModule(
     context,
-    moduleId = "screen-interaction",
-    actions = setOf("tap", "type_text", "scroll")
+    moduleId = "screen-tap",
+    actions = setOf("tap")
+)
+
+class SearchInputAgentModule(context: Context) : PhoneTaskModule(
+    context,
+    moduleId = "search-input",
+    actions = setOf("type_text")
+)
+
+class ScrollAgentModule(context: Context) : PhoneTaskModule(
+    context,
+    moduleId = "screen-scroll",
+    actions = setOf("scroll")
 )
