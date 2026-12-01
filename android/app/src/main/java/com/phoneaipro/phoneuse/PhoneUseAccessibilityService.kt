@@ -2,10 +2,14 @@ package com.phoneaipro.phoneuse
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.graphics.Bitmap
+import android.hardware.HardwareBuffer
+import android.os.Build
 import android.graphics.Path
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.phoneaipro.security.FinancialAppGuard
@@ -13,11 +17,15 @@ import com.phoneaipro.phoneuse.engine.AccessibilityTreeReader
 import com.phoneaipro.phoneuse.engine.ScreenSnapshot
 import com.phoneaipro.phoneuse.engine.TreeCompressor
 import com.phoneaipro.phoneuse.engine.UiNode
+import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
 import java.text.Normalizer
 import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 data class SafeScreenSnapshot(
     val allowed: Boolean,
@@ -301,6 +309,112 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Captures a user-visible display screenshot and overlays the numbered accessibility targets.
+     * Android secure-window capture failures are returned as null; no alternate capture path is attempted.
+     */
+    @Suppress("NewApi")
+    private suspend fun captureMarkedScreenshot(): ByteArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val inspection = inspectActiveScreen() ?: return null
+        try {
+            if (!inspection.complete || inspection.packageName == packageName) return null
+            val decision = FinancialAppGuard.inspect(
+                inspection.packageName, inspection.visibleTexts, complete = true
+            )
+            if (decision.blocked) return null
+        } finally {
+            inspection.recycle()
+        }
+
+        val metrics = resources.displayMetrics
+        val snapshot = runCatching {
+            AccessibilityTreeReader(this).snapshot(
+                metrics.widthPixels, metrics.heightPixels, metrics.density,
+                SystemClock.uptimeMillis() + SCREEN_READ_BUDGET_MS,
+                AccessibilityTreeReader.MAX_NODES
+            )
+        }.getOrNull() ?: return null
+        if (snapshot.truncated || snapshot.ownAppInFront || snapshot.activeIsSystem ||
+            snapshot.packageName.isNullOrBlank()
+        ) return null
+
+        val safeTexts = ArrayList<CharSequence?>()
+        fun collect(node: UiNode) {
+            if (!node.visibleToUser || node.covered || node.password) return
+            if (!node.editable) node.text?.let(safeTexts::add)
+            node.contentDescription?.let(safeTexts::add)
+            node.hint?.let(safeTexts::add)
+            node.children.forEach(::collect)
+        }
+        snapshot.roots.forEach(::collect)
+        if (FinancialAppGuard.inspect(snapshot.packageName, safeTexts, complete = true).blocked) return null
+
+        val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
+        val marks = compressed.elements.entries.take(MAX_SCREEN_MARKS).map { (index, node) ->
+            ScreenMark(index, node.uncovered ?: node.bounds)
+        }
+        return suspendCancellableCoroutine { continuation ->
+            try {
+                takeScreenshot(
+                    Display.DEFAULT_DISPLAY,
+                    screenshotExecutor,
+                    object : AccessibilityService.TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                            val buffer = screenshot.hardwareBuffer
+                            var bitmap: Bitmap? = null
+                            try {
+                                val hardware = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                                val copy = hardware?.copy(Bitmap.Config.ARGB_8888, true)
+                                hardware?.recycle()
+                                bitmap = copy
+                            } catch (_: Throwable) {
+                                bitmap = null
+                            } finally {
+                                buffer.close()
+                            }
+                            val bytes = bitmap?.let { source ->
+                                try {
+                                    val longest = maxOf(source.width, source.height)
+                                    val scaled = if (longest > MAX_SCREENSHOT_EDGE) {
+                                        val factor = MAX_SCREENSHOT_EDGE.toFloat() / longest
+                                        Bitmap.createScaledBitmap(
+                                            source,
+                                            (source.width * factor).toInt().coerceAtLeast(1),
+                                            (source.height * factor).toInt().coerceAtLeast(1),
+                                            true
+                                        )
+                                    } else source
+                                    MarkPainter.paint(
+                                        scaled, marks,
+                                        scaled.width.toFloat() / source.width
+                                    )
+                                    ByteArrayOutputStream().use { output ->
+                                        scaled.compress(Bitmap.CompressFormat.JPEG, SCREENSHOT_JPEG_QUALITY, output)
+                                        output.toByteArray()
+                                    }.also {
+                                        if (scaled !== source) scaled.recycle()
+                                        source.recycle()
+                                    }
+                                } catch (_: Throwable) {
+                                    source.recycle()
+                                    null
+                                }
+                            }
+                            if (continuation.isActive) continuation.resume(bytes)
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                    }
+                )
+            } catch (_: Throwable) {
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
+    }
+
     private fun safeGesture(block: () -> GestureDescription?): String {
         val inspection = inspectActiveScreen()
             ?: return "ERRO: Não foi possível verificar a tela antes do gesto."
@@ -483,6 +597,9 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         private const val MAX_PARENT_DEPTH = 4
         private const val MAX_TARGET_LENGTH = 120
         private const val MAX_TYPED_LENGTH = 200
+        private const val MAX_SCREEN_MARKS = 120
+        private const val MAX_SCREENSHOT_EDGE = 1600
+        private const val SCREENSHOT_JPEG_QUALITY = 72
         private const val MIN_GESTURE_MS = 120L
         private const val MAX_GESTURE_MS = 1800L
 
@@ -497,6 +614,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         )
 
         private val screenRevision = AtomicLong(0L)
+        private val screenshotExecutor = Executors.newSingleThreadExecutor()
         @Volatile private var lastAnnouncement: String? = null
         @Volatile private var activeService: WeakReference<PhoneUseAccessibilityService>? = null
 
@@ -556,6 +674,10 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             activeService?.get()?.safeTapByIndex(index) ?: "ERRO: Serviço de acessibilidade indisponível."
 
         fun currentScreenRevision(): Long = screenRevision.get()
+
+        @Suppress("NewApi")
+        suspend fun captureSafeScreenshot(): ByteArray? =
+            activeService?.get()?.captureMarkedScreenshot()
 
         fun performSafeSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
             activeService?.get()?.safeSwipe(x1, y1, x2, y2, durationMs)
