@@ -164,9 +164,9 @@ class AgentLoopCore(
             val execution = try {
                 executor.execute(action, records.size + 1, request.maxActions)
             } catch (error: Exception) {
-                return result(
-                    AgentRunStatus.FAILED, records,
-                    error.message ?: "Falha ao executar a ação."
+                AgentActionResult(
+                    succeeded = false,
+                    message = error.message ?: "Falha inesperada ao executar a ação."
                 )
             }
             val before = screen.fingerprint.takeIf { hasScreen && it.isNotBlank() }
