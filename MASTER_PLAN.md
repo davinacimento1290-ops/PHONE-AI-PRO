@@ -41,8 +41,10 @@
 - [x] Redigir valores de campos editáveis/senha antes de formar o contexto enviado ao modelo.
 - [x] Registrar atribuição e licença MIT em THIRD_PARTY_NOTICES.md.
 - [x] Integrar resolução de elementos numerados ao toque usando árvore nova e revalidação do nó vivo por caminho/posição.
-- [ ] Implementar captura visual segura e interpretação multimodal; depende de contrato de imagem no backend e política de redação antes de enviar pixels.
-- [ ] Portar gestos avançados (swipe/pinch) apenas depois de validação de risco, limites de tela e testes reais.
+- [x] Implementar captura local de screenshot via AccessibilityService.takeScreenshot (Android 11+), recusando telas financeiras/incompletas e falhas de captura segura.
+- [x] Marcar screenshot com índices de elementos usando geometria Set-of-Mark adaptada do OpenPhoneUse.
+- [ ] Integrar imagem ao contrato multimodal do backend, com consentimento explícito e redação de dados antes do envio ao provedor.
+- [x] Portar geometria de swipe, pinça, rotação e swipe de dois dedos, com limites de duração e proteção das bordas do sistema; testes escritos, ainda não executados.
 
 
 ## Núcleo do agente independente (antes da integração)
@@ -56,10 +58,10 @@
 - [x] Implementar política central AgentActionPolicy, pura e testável, antes da aprovação e execução; proteções Android continuam como autoridade final.
 - [ ] Implementar journal e histórico persistente de tarefas em Room (planejado; ainda não gravar metas, texto digitado, conteúdo de tela ou credenciais).
 - [x] Criar registry modular com roteamento único por ação e rejeição de módulos/ações duplicados.
-- [x] Criar módulos concretos AppLaunchAgentModule, NavigationAgentModule e ScreenInteractionAgentModule, delegando ao executor Android existente.
+- [x] Criar módulos especializados AppLaunchAgentModule, NavigationAgentModule, TapAgentModule, SearchInputAgentModule e ScrollAgentModule, delegando ao executor Android existente.
 - [x] Criar adaptadores Android para planejador, leitura segura de tela, aprovação injetável, cancelamento e estabilização.
 - [x] Integrar AgentLoopCore ao fluxo de chat por PhoneAgentRuntime, reutilizando o diálogo Compose para aprovar cada ação sem duplicar o executor Android.
-- [ ] Executar testes unitários Kotlin e testes backend (testes da política foram adicionados; execução ainda pendente).
+- [ ] Executar testes unitários Kotlin e testes backend (testes de política, gestos e geometria foram adicionados; execução ainda pendente).
 - [ ] Fazer uma única compilação Android completa após terminar a integração.
 - [ ] Validar ações no aparelho real.
 
@@ -76,12 +78,14 @@ O repositório de referência usa a pasta `bench/`, com `bench/run.py` e `bench/
 - [x] Tocar em controle identificado por rótulo único, com validação da tela atual.
 - [x] Preencher somente campos editáveis identificados como busca/endereço; sem submeter ou pressionar Enter.
 - [x] Rolar uma lista somente quando o alvo rolável é identificado sem ambiguidade.
+- [x] Executar swipe, pinça/zoom, rotação e swipe de dois dedos após aprovação e inspeção local da tela; o planejador/backend ainda precisa oferecer esses esquemas para uso pela IA.
 - [x] Voltar e ir à tela inicial após inspeção local completa.
 - [x] Prévia e aprovação explícita antes de cada ação.
 - [x] Serviço flutuante em primeiro plano com estado da etapa e botão Parar.
 - [x] Limite de 15 ações por tarefa e verificação da tela entre ações.
 - [ ] Retomada de tarefas após morte do processo ou reinicialização.
-- [ ] Progresso persistente e recuperação de falhas transitórias.
+- [x] Recuperação segura de falha: reler tela e replanejar sem repetir a ação física automaticamente.
+- [ ] Progresso persistente em Room.
 - [ ] Testes instrumentados em aparelho real com diferentes fabricantes e versões Android.
 
 ## Fase 4 — Segurança e privacidade
@@ -115,8 +119,8 @@ O repositório de referência usa a pasta `bench/`, com `bench/run.py` e `bench/
 ## Estado atual
 A branch de trabalho é feature/chat-history-room. O agente foi ampliado para um ciclo de uma ação por vez: o modelo recebe o objetivo e, após cada aprovação e execução, recebe uma nova árvore textual da tela para escolher o próximo passo. As ações atualmente permitidas são abrir app não financeiro, ler rótulos visíveis, tocar em um controle único, preencher campos de busca/endereço, rolar uma lista identificada e usar Voltar/Início. O limite é de 15 ações por tarefa.
 
-O serviço ainda não envia screenshots nem interpreta pixels; a captura visual depende de contrato multimodal no backend e redação de dados antes do envio. Elementos numerados agora podem ser tocados por índice após reconstrução da árvore e revalidação do nó vivo. O serviço registra revisões de eventos para espera adaptativa; falhas de ação provocam releitura e replanejamento, sem repetir cegamente a ação. Valores de campos de senha são omitidos. O texto visível da tela pode ser enviado ao provedor Gemini/OpenRouter selecionado para planejar a próxima ação, e a interface informa isso antes da aprovação. Pacotes e telas financeiras, alvos ambíguos e controles associados a operações sensíveis são bloqueados localmente. Envio de mensagens, publicação, compra, pagamento, exclusão, alterações de segurança, submissão de formulários, digitação de senhas e códigos não fazem parte das ações permitidas.
+O serviço já consegue capturar localmente screenshots marcados com índices, usando a API oficial de captura do AccessibilityService no Android 11+. Telas financeiras, incompletas ou com captura recusada são bloqueadas; nenhuma tentativa alternativa contorna telas seguras. A imagem ainda não é enviada nem interpretada pelo modelo: falta adaptar o endpoint multimodal do backend e obter consentimento explícito para compartilhar a tela com o provedor escolhido. Elementos numerados agora podem ser tocados por índice após reconstrução da árvore e revalidação do nó vivo. O serviço registra revisões de eventos para espera adaptativa; falhas de ação provocam releitura e replanejamento, sem repetir cegamente a ação. Valores de campos de senha são omitidos. O texto visível da tela pode ser enviado ao provedor Gemini/OpenRouter selecionado para planejar a próxima ação, e a interface informa isso antes da aprovação. Pacotes e telas financeiras, alvos ambíguos e controles associados a operações sensíveis são bloqueados localmente. Envio de mensagens, publicação, compra, pagamento, exclusão, alterações de segurança, submissão de formulários, digitação de senhas e códigos não fazem parte das ações permitidas.
 
-A referência arquitetural e de código é o projeto público OpenPhoneUse (MIT). Foi importado e adaptado apenas o núcleo não visual de leitura de janelas/árvore de acessibilidade, modelo de nós, oclusão e compressão do contexto de tela. A interface, chat, menus, tema, navegação e serviço flutuante continuam sendo do PHONE AI PRO. A atribuição e o texto da licença estão em THIRD_PARTY_NOTICES.md. A integração do leitor estruturado já alimenta o contexto da IA; a resolução de nós do motor ainda precisa ser ligada a todas as ações.
+A referência arquitetural e de código é o projeto público OpenPhoneUse (MIT). Foram adaptados componentes selecionados: leitor de árvore/janelas, modelo de nós, oclusão, compressão, geometria de gestos de dois dedos, proteção de bordas e marcação visual de screenshot. Não foi copiado o runtime inteiro nem seus módulos de UI, autenticação ou cliente de modelo. A interface, chat, menus, tema, navegação e serviço flutuante continuam sendo do PHONE AI PRO. A atribuição e o texto da licença estão em THIRD_PARTY_NOTICES.md. A integração do leitor estruturado já alimenta o contexto da IA; a resolução de nós do motor ainda precisa ser ligada a todas as ações.
 
-A política central, os três módulos Android concretos e os adaptadores das portas foram gravados na branch de trabalho. O botão “Executar no celular” agora usa PhoneAgentRuntime e AgentLoopCore; o diálogo Compose entrega a aprovação individual e o resultado é salvo na conversa. O journal Room de tarefas ainda está pendente. Os testes foram escritos, porém ainda não foram executados; nada nesta etapa está confirmado por compilação ou teste em aparelho real. Swipe, gestos de pinça, screenshot/visão de pixels, tarefas em segundo plano sem a interface e retomada após reinicialização continuam fora do escopo desta revisão.
+A política central, os três módulos Android concretos e os adaptadores das portas foram gravados na branch de trabalho. O botão “Executar no celular” agora usa PhoneAgentRuntime e AgentLoopCore; o diálogo Compose entrega a aprovação individual e o resultado é salvo na conversa. O journal Room de tarefas ainda está pendente. Os testes foram escritos, porém ainda não foram executados; nada nesta etapa está confirmado por compilação ou teste em aparelho real. Os gestos de swipe, pinça, rotação e dois dedos agora estão implementados no lado Android, com limites e inspeção da tela, mas ainda precisam de testes executados e validação em aparelho. A captura local e a marcação visual também foram adicionadas; a interpretação multimodal no backend continua pendente. Tarefas em segundo plano sem a interface e retomada após reinicialização continuam fora do escopo desta revisão.
