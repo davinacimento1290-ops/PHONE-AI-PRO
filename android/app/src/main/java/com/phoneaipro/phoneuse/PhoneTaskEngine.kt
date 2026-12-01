@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import com.phoneaipro.security.FinancialAppGuard
+import com.phoneaipro.security.FinancialAppGuard\nimport com.phoneaipro.AgentAction
 
 sealed class PhoneTask {
     data class OpenApp(val app: LaunchableApp) : PhoneTask()
@@ -32,7 +32,41 @@ class PhoneTaskEngine(private val context: Context) {
             return TaskParseResult.Rejected("Esse aplicativo está protegido e não pode ser controlado.")
         return TaskParseResult.Ready(PhoneTask.OpenApp(app), "Abrir ${app.label}?")
     }
-    fun execute(task: PhoneTask): String {
+
+    fun executeAgentAction(action: AgentAction, stepNumber: Int, totalSteps: Int): String {
+        if (FloatingAssistantService.isStopRequested(context)) return "Tarefa cancelada."
+        if (!Settings.canDrawOverlays(context)) {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return "Permita Exibir sobre outros apps e tente novamente."
+        }
+        val status = "Etapa $stepNumber/$totalSteps: ${action.reason}".take(120)
+        FloatingAssistantService.start(context, status)
+        return when (action.action) {
+            "open_app" -> {
+                val requested = action.appName ?: return "Plano inválido: nome do aplicativo ausente."
+                val app = catalog.findSafeApp(requested)
+                    ?: return "Aplicativo '$requested' não encontrado ou bloqueado pela proteção financeira."
+                if (FinancialAppGuard.inspectPackage(app.packageName).blocked)
+                    return "Ação bloqueada pela proteção financeira."
+                val launch = context.packageManager.getLaunchIntentForPackage(app.packageName)
+                    ?: return "Não foi possível abrir ${app.label}."
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+                "Aberto: ${app.label}."
+            }
+            "go_back", "go_home" -> {
+                val success = PhoneUseAccessibilityService.performGuardedNavigation(action.action)
+                if (success) {
+                    if (action.action == "go_back") "Voltou uma tela." else "Foi para a tela inicial."
+                } else {
+                    "Navegação bloqueada: ative a acessibilidade e confirme que a tela atual pode ser verificada com segurança."
+                }
+            }
+            else -> "Ação não permitida pelo PHONE AI PRO."
+        }
+    }
+\n    fun execute(task: PhoneTask): String {
         if (!Settings.canDrawOverlays(context)) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
