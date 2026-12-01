@@ -8,7 +8,7 @@ import com.phoneaipro.phoneuse.PhoneTaskEngine
  * Concrete modules deliberately delegate to the existing PHONE AI PRO executor.
  * That executor performs the final app catalog, financial-screen and accessibility checks.
  */
-private abstract class PhoneTaskModule(
+abstract class PhoneTaskModule(
     context: Context,
     final override val moduleId: String,
     final override val actions: Set<String>
