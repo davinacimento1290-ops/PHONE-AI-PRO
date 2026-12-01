@@ -272,9 +272,4 @@ class AgentLoopCore(
     private fun result(status: AgentRunStatus, records: List<AgentStepRecord>, message: String) =
         AgentRunResult(status, records.toList(), message)
 
-    companion object {
-        private val ALLOWED_ACTIONS = setOf(
-            "open_app", "go_home", "go_back", "tap", "type_text", "scroll"
-        )
-    }
 }
