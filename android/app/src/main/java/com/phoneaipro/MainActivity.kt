@@ -23,13 +23,22 @@ import com.phoneaipro.data.ChatStore
 import com.phoneaipro.data.ConversationEntity
 import com.phoneaipro.data.PhoneAiDatabase
 import com.phoneaipro.AgentAction
+import com.phoneaipro.agent.AgentRunRequest
+import com.phoneaipro.agent.PhoneAgentRuntime
 import com.phoneaipro.phoneuse.FloatingAssistantService
 import com.phoneaipro.phoneuse.PhoneTaskEngine
 import com.phoneaipro.phoneuse.PhoneUseAccessibilityService
 import com.phoneaipro.phoneuse.TaskParseResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+
+private data class PendingAgentApproval(
+    val action: AgentAction,
+    val stepNumber: Int,
+    val completion: CompletableDeferred<Boolean>
+)
 
 class MainActivity : ComponentActivity() {
     private lateinit var database: PhoneAiDatabase
@@ -86,9 +95,7 @@ private fun PhoneAIChat(store: ChatStore) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingPhoneTask by remember { mutableStateOf<TaskParseResult.Ready?>(null) }
-    var pendingAgentPlan by remember { mutableStateOf<List<AgentAction>?>(null) }
-    var pendingAgentGoal by remember { mutableStateOf<String?>(null) }
-    var completedAgentSteps by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pendingAgentApproval by remember { mutableStateOf<PendingAgentApproval?>(null) }
     var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
@@ -120,142 +127,42 @@ private fun PhoneAIChat(store: ChatStore) {
     }
 
 
-    if (pendingAgentPlan != null) {
-        val plan = pendingAgentPlan.orEmpty()
+    if (pendingAgentApproval != null) {
+        val approval = pendingAgentApproval
+        val action = approval?.action
         AlertDialog(
             onDismissRequest = {
-                pendingAgentPlan = null
-                pendingAgentGoal = null
-                completedAgentSteps = emptyList()
+                pendingAgentApproval = null
+                approval?.completion?.complete(false)
             },
-            title = { Text("Confirmar próxima ação do PHONE AI PRO") },
+            title = { Text("Confirmar próxima ação") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("A IA propôs " + plan.size + " próxima ação. Cada etapa exige sua aprovação.")
-                    plan.forEachIndexed { index, step ->
-                        val details = listOfNotNull(step.appName, step.target, step.direction, step.text)
-                            .joinToString(" — ")
-                        Text((index + 1).toString() + ". " + step.reason +
-                            if (details.isBlank()) "" else " — " + details)
+                    Text("Etapa ${approval?.stepNumber ?: 0}. A IA pediu autorização para:")
+                    Text(action?.reason.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                    action?.appName?.let { Text("Aplicativo: $it") }
+                    action?.target?.let { Text("Controle/campo: $it") }
+                    action?.direction?.let { Text("Direção: $it") }
+                    if (action?.action == "type_text") {
+                        Text("Texto que será inserido: ${action.text.orEmpty()}")
                     }
                     Text(
-                        "Para decidir o próximo passo, textos visíveis da tela atual (sem valores de campos de senha) serão enviados ao provedor de IA escolhido. Telas financeiras ou não verificáveis são bloqueadas.",
+                        "A ação só será executada após sua aprovação. Enviar, comprar, pagar, excluir, alterar segurança e telas financeiras continuam bloqueados.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val approved = pendingAgentPlan.orEmpty()
-                    val goal = pendingAgentGoal.orEmpty()
-                    pendingAgentPlan = null
-                    scope.launch {
-                        loading = true
-                        error = null
-                        try {
-                            if (approved.size != 1 || goal.isBlank()) {
-                                error = "Plano inválido: o agente deve executar somente uma ação por vez."
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-                            if (!FloatingAssistantService.beginTask(appContext, "Preparando tarefa")) {
-                                error = "Permita Exibir sobre outros apps para usar o assistente flutuante."
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-
-                            val step = approved.single()
-                            if (FloatingAssistantService.isStopRequested(appContext)) {
-                                error = "Tarefa cancelada pelo usuário."
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-
-                            val result = PhoneTaskEngine(appContext).executeAgentAction(
-                                step,
-                                completedAgentSteps.size + 1,
-                                15
-                            )
-                            if (result.startsWith("ERRO:")) {
-                                error = result.removePrefix("ERRO:").trim()
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-
-                            completedAgentSteps = completedAgentSteps + result.take(300)
-                            if (step.action == "go_home") {
-                                error = "Tarefa concluída. " + result
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-                            if (completedAgentSteps.size >= 15) {
-                                error = "A tarefa atingiu o limite de 15 ações. Último resultado: " + result
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-
-                            delay(1100)
-                            if (FloatingAssistantService.isStopRequested(appContext)) {
-                                error = "Tarefa cancelada pelo usuário."
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-                            val screen = PhoneUseAccessibilityService.readSafeScreen()
-                            if (!screen.allowed) {
-                                error = "Ação executada, mas a próxima etapa foi bloqueada: " +
-                                    (screen.reason ?: "tela não verificável.")
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-
-                            val next = assistant.planTask(
-                                goal,
-                                selectedProvider,
-                                apiBaseUrl,
-                                screen.content,
-                                completedAgentSteps,
-                                true
-                            )
-                            if (FloatingAssistantService.isStopRequested(appContext)) {
-                                error = "Tarefa cancelada pelo usuário."
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                                return@launch
-                            }
-                            if (next.isEmpty()) {
-                                error = "Tarefa concluída. " + (completedAgentSteps.lastOrNull() ?: result)
-                                pendingAgentGoal = null
-                                completedAgentSteps = emptyList()
-                            } else {
-                                pendingAgentPlan = next
-                            }
-                        } catch (exception: Exception) {
-                            error = exception.message ?: "Falha ao executar a próxima etapa."
-                            pendingAgentGoal = null
-                            completedAgentSteps = emptyList()
-                        } finally {
-                            if (!FloatingAssistantService.isStopRequested(appContext)) {
-                                FloatingAssistantService.stop(appContext)
-                            }
-                            loading = false
-                        }
-                    }
+                    pendingAgentApproval = null
+                    approval?.completion?.complete(true)
                 }) { Text("Aprovar e executar") }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    pendingAgentPlan = null
-                    pendingAgentGoal = null
-                    completedAgentSteps = emptyList()
-                }) { Text("Cancelar") }
+                    pendingAgentApproval = null
+                    approval?.completion?.complete(false)
+                }) { Text("Recusar") }
             }
         )
     }
@@ -551,31 +458,43 @@ private fun PhoneAIChat(store: ChatStore) {
                     enabled = !loading && input.isNotBlank() && selectedId != null,
                     onClick = {
                         val prompt = input.trim()
+                        val conversationId = selectedId ?: return@TextButton
                         input = ""
                         loading = true
                         error = null
                         scope.launch {
+                            var overlayStarted = false
                             try {
-                                val plan = assistant.planTask(
-                                    prompt,
-                                    selectedProvider,
-                                    apiBaseUrl,
-                                    screenContext = "",
-                                    completedSteps = emptyList(),
-                                    continuation = false
+                                store.addMessage(conversationId, "user", prompt)
+                                overlayStarted = FloatingAssistantService.beginTask(
+                                    appContext, "Preparando tarefa"
                                 )
-                                if (plan.isEmpty()) {
-                                    error = "Não encontrei uma primeira ação segura para esse pedido."
-                                    pendingAgentGoal = null
-                                    completedAgentSteps = emptyList()
-                                } else {
-                                    pendingAgentGoal = prompt
-                                    completedAgentSteps = emptyList()
-                                    pendingAgentPlan = plan
+                                if (!overlayStarted) {
+                                    error = "Permita Exibir sobre outros apps para acompanhar e interromper a tarefa."
+                                    return@launch
                                 }
+
+                                val runtime = PhoneAgentRuntime.create(
+                                    context = appContext,
+                                    repository = assistant,
+                                    provider = { selectedProvider },
+                                    apiBaseUrl = { apiBaseUrl },
+                                    requestApproval = { action, stepNumber ->
+                                        val gate = CompletableDeferred<Boolean>()
+                                        pendingAgentApproval = PendingAgentApproval(action, stepNumber, gate)
+                                        gate.await()
+                                    }
+                                )
+                                val result = runtime.run(AgentRunRequest(prompt))
+                                val response = "Status: ${result.status}\n${result.message}"
+                                store.addMessage(conversationId, "assistant", response)
+                                error = result.message
                             } catch (exception: Exception) {
-                                error = exception.message ?: "Não foi possível planejar a tarefa."
+                                error = exception.message ?: "Não foi possível executar a tarefa no Android."
                             } finally {
+                                pendingAgentApproval?.completion?.complete(false)
+                                pendingAgentApproval = null
+                                if (overlayStarted) FloatingAssistantService.stop(appContext)
                                 loading = false
                             }
                         }
