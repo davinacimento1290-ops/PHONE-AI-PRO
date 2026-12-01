@@ -23,6 +23,15 @@
 - [ ] Streaming de respostas, pesquisa e paginação do histórico.
 - [ ] Memória persistente com consentimento, revisão e exclusão.
 
+## Integração do motor OpenPhoneUse (sem interface)
+- [x] Importar e adaptar somente o núcleo de árvore de acessibilidade, modelo de nós, leitura multi-janela, detecção de oclusão e compressão de tela.
+- [x] Preservar a interface, chat, menus, identidade visual e serviço flutuante próprios do PHONE AI PRO.
+- [x] Não importar Activities, Composables, telas, navegação visual ou tema do OpenPhoneUse.
+- [x] Redigir valores de campos editáveis/senha antes de formar o contexto enviado ao modelo.
+- [x] Registrar atribuição e licença MIT em THIRD_PARTY_NOTICES.md.
+- [ ] Integrar resolução de nós por caminho/posição ao executor de toque, digitação e rolagem.
+- [ ] Portar gestos avançados apenas depois de validação de risco, limites de tela e testes reais.
+
 ## Fase 3 — Phone Use / Agente Android
 - [x] Endpoint de planejamento estruturado POST /v1/agent/plan.
 - [x] Planejamento de uma única próxima ação por chamada.
@@ -74,6 +83,6 @@ A branch de trabalho é feature/chat-history-room. O agente foi ampliado para um
 
 O serviço não envia screenshots. Valores de campos de senha são omitidos. O texto visível da tela pode ser enviado ao provedor Gemini/OpenRouter selecionado para planejar a próxima ação, e a interface informa isso antes da aprovação. Pacotes e telas financeiras, alvos ambíguos e controles associados a operações sensíveis são bloqueados localmente. Envio de mensagens, publicação, compra, pagamento, exclusão, alterações de segurança, submissão de formulários, digitação de senhas e códigos não fazem parte das ações permitidas.
 
-A referência arquitetural analisada foi o projeto público OpenPhoneUse (MIT), especialmente seu modelo de módulos de ferramentas, leitura de árvore de acessibilidade, validação do alvo na tela atual e loop de replanejamento. O PHONE AI PRO mantém sua própria implementação Kotlin/FastAPI; não foi copiado nem substituído pelo projeto de referência.
+A referência arquitetural e de código é o projeto público OpenPhoneUse (MIT). Foi importado e adaptado apenas o núcleo não visual de leitura de janelas/árvore de acessibilidade, modelo de nós, oclusão e compressão do contexto de tela. A interface, chat, menus, tema, navegação e serviço flutuante continuam sendo do PHONE AI PRO. A atribuição e o texto da licença estão em THIRD_PARTY_NOTICES.md. A integração do leitor estruturado já alimenta o contexto da IA; a resolução de nós do motor ainda precisa ser ligada a todas as ações.
 
 A implementação foi gravada na branch de trabalho, mas ainda não está confirmada por compilação, testes de CI ou teste em aparelho real. Swipe, gestos de pinça, screenshot/visão de pixels, tarefas em segundo plano sem a interface e retomada após reinicialização continuam fora do escopo desta revisão.
