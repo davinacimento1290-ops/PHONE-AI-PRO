@@ -22,10 +22,13 @@ import androidx.room.Room
 import com.phoneaipro.data.ChatStore
 import com.phoneaipro.data.ConversationEntity
 import com.phoneaipro.data.PhoneAiDatabase
+import com.phoneaipro.AgentAction
+import com.phoneaipro.phoneuse.FloatingAssistantService
 import com.phoneaipro.phoneuse.PhoneTaskEngine
 import com.phoneaipro.phoneuse.TaskParseResult
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private lateinit var database: PhoneAiDatabase
@@ -82,6 +85,7 @@ private fun PhoneAIChat(store: ChatStore) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingPhoneTask by remember { mutableStateOf<TaskParseResult.Ready?>(null) }
+    var pendingAgentPlan by remember { mutableStateOf<List<AgentAction>?>(null) }
     var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
@@ -110,6 +114,57 @@ private fun PhoneAIChat(store: ChatStore) {
         } else if (selectedId == null || conversations.none { it.id == selectedId }) {
             selectedId = conversations.first().id
         }
+    }
+
+
+    if (pendingAgentPlan != null) {
+        val plan = pendingAgentPlan.orEmpty()
+        AlertDialog(
+            onDismissRequest = { pendingAgentPlan = null },
+            title = { Text("Confirmar plano do PHONE AI PRO") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("A IA propôs ${plan.size} etapa(s). Somente abrir aplicativo e navegação básica são permitidos.")
+                    plan.forEachIndexed { index, step ->
+                        Text("${index + 1}. ${step.reason}" + (step.appName?.let { " — $it" } ?: ""))
+                    }
+                    Text("O plano será interrompido se a tela não puder ser verificada com segurança.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val approved = pendingAgentPlan.orEmpty()
+                    pendingAgentPlan = null
+                    scope.launch {
+                        loading = true
+                        error = null
+                        try {
+                            val engine = PhoneTaskEngine(appContext)
+                            for ((index, step) in approved.withIndex()) {
+                                if (FloatingAssistantService.isStopRequested(appContext)) {
+                                    error = "Tarefa cancelada pelo usuário."
+                                    break
+                                }
+                                val result = engine.executeAgentAction(step, index + 1, approved.size)
+                                if (result.startsWith("Aplicativo") || result.startsWith("Ação bloqueada") ||
+                                    result.startsWith("Navegação bloqueada") || result.startsWith("Plano inválido") ||
+                                    result.startsWith("Não foi possível") || result.startsWith("Permita")) {
+                                    error = result
+                                    break
+                                }
+                                error = result
+                                if (index < approved.lastIndex) delay(1200)
+                            }
+                        } catch (exception: Exception) {
+                            error = exception.message ?: "Falha ao executar o plano."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }) { Text("Executar plano") }
+            },
+            dismissButton = { TextButton(onClick = { pendingAgentPlan = null }) { Text("Cancelar") } }
+        )
     }
 
     if (pendingPhoneTask != null) {
@@ -397,6 +452,27 @@ private fun PhoneAIChat(store: ChatStore) {
                             }
                         }
                     ) { Text("Enviar") }
+
+                TextButton(
+                    enabled = !loading && input.isNotBlank() && selectedId != null,
+                    onClick = {
+                        val prompt = input.trim()
+                        input = ""
+                        loading = true
+                        error = null
+                        scope.launch {
+                            try {
+                                val plan = assistant.planTask(prompt, selectedProvider, apiBaseUrl)
+                                pendingAgentPlan = plan
+                            } catch (exception: Exception) {
+                                error = exception.message ?: "Não foi possível planejar a tarefa."
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    }
+                ) { Text("Executar no celular") }
+
                 }
             }
         }
