@@ -45,7 +45,7 @@ class FloatingAssistantService : Service() {
             id = STATUS_ID; text = "PHONE AI PRO • Pronto"
             setTextColor(0xFFFFFFFF.toInt()); textSize = 13f; maxLines = 2
         }
-        val stop = Button(this).apply { text = "Fechar"; setOnClickListener { stopSelf() } }
+        val stop = Button(this).apply { text = "Parar"; setOnClickListener {\n            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_STOP, true).apply()\n            stopSelf()\n        } }
         panel.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
         panel.addView(stop, LinearLayout.LayoutParams(-2, -2))
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -77,7 +77,7 @@ class FloatingAssistantService : Service() {
     companion object {
         private const val CHANNEL_ID = "phone_use_tasks"
         private const val NOTIFICATION_ID = 4201
-        private const val EXTRA_TASK = "task"
+        private const val EXTRA_TASK = "task"\n        private const val PREFS = "phone_ai_pro_agent"\n        private const val KEY_STOP = "stop_requested"
         private const val STATUS_ID = 0x504149
         fun start(context: Context, task: String): Boolean {
             if (!Settings.canDrawOverlays(context)) return false
@@ -85,6 +85,6 @@ class FloatingAssistantService : Service() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
             return true
         }
-        fun stop(context: Context) { context.stopService(Intent(context, FloatingAssistantService::class.java)) }
+        fun stop(context: Context) {\n            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_STOP, true).apply()\n            context.stopService(Intent(context, FloatingAssistantService::class.java))\n        }\n        fun isStopRequested(context: Context): Boolean =\n            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_STOP, false)
     }
 }
