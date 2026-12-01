@@ -227,7 +227,7 @@ private fun PhoneAIChat(store: ChatStore) {
                     HorizontalDivider()
                     Text("Proteção de tela", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "O serviço local identifica e sinaliza telas financeiras ou não verificáveis. Nesta versão ele não toca nem navega pelos aplicativos.",
+                        "A IA pode abrir aplicativos não financeiros e usar Voltar/Início após uma inspeção local da tela. Não toca em botões, não digita e bloqueia telas financeiras ou não verificáveis.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     TextButton(
