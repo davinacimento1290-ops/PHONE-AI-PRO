@@ -23,6 +23,17 @@
 - [ ] Streaming de respostas, pesquisa e paginação do histórico.
 - [ ] Memória persistente com consentimento, revisão e exclusão.
 
+## Benchmark Python independente do PHONE AI PRO
+- [x] Criar bench/run.py para chamar diretamente POST /v1/agent/plan.
+- [x] Remover dependências do runner antigo: ADB, pacote com.phoneuse, broadcasts DEBUG, chat.db e serviço OpenPhoneUse.
+- [x] Criar bench/tasks.json com casos de navegação, leitura de tela e recusas de segurança.
+- [x] Criar bench/score.py para comparar execuções e latência.
+- [x] Documentar instalação, execução, variáveis e limites em bench/README.md.
+- [x] Adicionar testes automatizados do runner e do avaliador no backend/tests.
+- [x] Integrar validação da suite e compilação Python ao Backend CI.
+- [ ] Confirmar o Backend CI mais recente e executar a suite contra a API real com provedor configurado.
+- [ ] Criar testes instrumentados separados para validar o executor Android no aparelho; o runner Python não simula nem declara ações físicas concluídas.
+
 ## Integração do motor OpenPhoneUse (sem interface)
 - [x] Importar e adaptar somente o núcleo de árvore de acessibilidade, modelo de nós, leitura multi-janela, detecção de oclusão e compressão de tela.
 - [x] Preservar a interface, chat, menus, identidade visual e serviço flutuante próprios do PHONE AI PRO.
