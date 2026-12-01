@@ -1,30 +1,34 @@
-# PHONE AI PRO — Phone Use
+# PHONE AI PRO — Phone Use Agent
 
-## Implementado nesta etapa
+## Fluxo implementado
+1. O usuário escreve um pedido e escolhe **Executar no celular**.
+2. O backend pede ao provedor selecionado um plano JSON.
+3. O planejador aceita somente cinco etapas ou menos e apenas as ferramentas `open_app`, `go_home` e `go_back`.
+4. O Android valida novamente a resposta, mostra as etapas e exige confirmação.
+5. O executor resolve o nome do app no catálogo local, verifica novamente a política financeira e executa a ação.
+6. O overlay em primeiro plano mostra a etapa atual. **Parar** define o estado de cancelamento, verificado antes da próxima etapa.
 
-- O chat reconhece comandos explícitos para abrir um aplicativo instalado ou ir à tela inicial.
-- Antes de executar, o app mostra uma confirmação.
-- O catálogo usa a visibilidade de apps lançáveis do Android e não solicita `QUERY_ALL_PACKAGES`.
-- Aplicativos cujo pacote é classificado como financeiro são excluídos do catálogo e verificados novamente antes da abertura.
-- Um serviço em primeiro plano mantém uma notificação e mostra um overlay com o estado da tarefa. O usuário pode fechar o overlay.
-- A permissão de sobreposição é solicitada somente quando o usuário tenta executar uma tarefa.
+## Ferramentas permitidas
+- `open_app`: abre um app lançável encontrado localmente, desde que o pacote não seja classificado como financeiro.
+- `go_home`: navegação global Home por Acessibilidade, após inspeção local completa da tela atual.
+- `go_back`: navegação global Back por Acessibilidade, após inspeção local completa da tela atual.
 
-## Exemplos suportados
+## Segurança
+- O modelo não escolhe nomes de pacotes nem executa comandos Android diretamente.
+- O backend nunca recebe a lista de apps instalados ou o conteúdo da tela.
+- A política financeira é verificada localmente; telas financeiras, desconhecidas ou cuja inspeção esteja incompleta bloqueiam Back/Home.
+- Não existe permissão para o modelo alterar essa política.
+- Cada plano requer confirmação do usuário.
+- O botão Parar é consultado entre as etapas; uma ação Android já iniciada não pode ser revertida automaticamente.
 
-- `Abra o YouTube`
-- `Abrir Configurações` (se o pacote estiver visível e não for classificado como financeiro)
-- `Ir para tela inicial`
+## Ainda não disponível
+Não há toque arbitrário em coordenadas ou nós, digitação, rolagem, leitura remota da tela, screenshots, envio de mensagens, exclusão, publicação, compras, pagamentos ou operações financeiras. Não há execução autônoma invisível. O serviço flutuante é visível e acompanhado de notificação persistente.
 
-O nome depende do rótulo do aplicativo instalado no idioma do aparelho.
+## Requisitos no dispositivo
+- Acesso à API configurada no app.
+- Permissão **Exibir sobre outros apps** para o overlay.
+- Acessibilidade ativada para Back/Home.
+- No Xiaomi HyperOS, o usuário pode precisar liberar manualmente as configurações restritas do app.
 
-## Ainda não implementado
-
-- Planejamento de tarefas em várias etapas pelo modelo de IA.
-- Toques, digitação, rolagem e leitura de conteúdo por acessibilidade.
-- Retomada confiável após encerramento pelo sistema, reinicialização ou restrições de bateria.
-- Progresso por etapa e cancelamento de uma sequência de ações.
-- Testes automatizados e validação em aparelhos Xiaomi/HyperOS.
-
-## Limites de segurança
-
-A IA ainda não recebe permissão para gerar ações arbitrárias. A próxima etapa deve usar uma lista fechada de ferramentas, validar cada alvo localmente, verificar o estado financeiro antes de qualquer inspeção/ação e pedir confirmação antes de ações sensíveis. Não adicionar permissões amplas ou bibliotecas enormes sem uma necessidade técnica concreta.
+## Validação
+A implementação foi enviada à branch `feature/chat-history-room`. A compilação Android, os testes de backend e a validação no aparelho devem ser confirmados pelos workflows e por teste real; não presumir sucesso apenas pelo commit.
