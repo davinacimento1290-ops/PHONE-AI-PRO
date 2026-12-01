@@ -459,7 +459,8 @@ private fun PhoneAIChat(store: ChatStore) {
                             }
                         }
                     ) { Text("Enviar") }
-
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(
                     enabled = !loading && input.isNotBlank() && selectedId != null,
                     onClick = {
@@ -479,7 +480,6 @@ private fun PhoneAIChat(store: ChatStore) {
                         }
                     }
                 ) { Text("Executar no celular") }
-
                 }
             }
         }
