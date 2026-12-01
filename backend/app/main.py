@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from .model_adapter import generate_reply, ModelNotConfigured
+from .agent_planner import plan_agent_task
 from .settings import settings
 
 app = FastAPI(title="PHONE AI PRO API", version="0.3.0")
@@ -51,3 +52,18 @@ async def assistant_message(body: MessageRequest):
         raise HTTPException(status_code=502, detail="Falha de conexão com o provedor de IA.") from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/v1/agent/plan", response_model=AgentPlanResponse)
+async def agent_plan(body: AgentPlanRequest):
+    try:
+        plan = await plan_agent_task(body.message.strip(), body.provider)
+        return AgentPlanResponse(**plan)
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Tempo limite do planejador excedido.")
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail="O provedor de IA não conseguiu planejar a tarefa.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Falha de conexão com o planejador.") from exc
+    except (RuntimeError, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc) or "Não foi possível criar um plano seguro.")
