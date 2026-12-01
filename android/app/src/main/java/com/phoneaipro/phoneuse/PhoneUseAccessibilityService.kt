@@ -5,16 +5,25 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.phoneaipro.security.FinancialAppGuard
-import java.util.ArrayDeque\nimport java.lang.ref.WeakReference
+import java.lang.ref.WeakReference
+import java.util.ArrayDeque
 
 /**
- * Local, read-only safety monitor.
- * It never clicks, types, scrolls, captures screenshots or sends screen data.
- * No autonomous action runner is enabled in this version.
+ * Local accessibility monitor and restricted navigation bridge.
+ * It never clicks UI nodes, types text, scrolls, captures screenshots or uploads screen data.
  */
-class PhoneUseAccessibilityService : AccessibilityService() {\n    override fun onServiceConnected() {\n        super.onServiceConnected()\n        activeService = WeakReference(this)\n    }\n\n    override fun onDestroy() {\n        if (activeService?.get() === this) activeService = null\n        super.onDestroy()\n    }
+class PhoneUseAccessibilityService : AccessibilityService() {
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        activeService = WeakReference(this)
+    }
+
+    override fun onDestroy() {
+        if (activeService?.get() === this) activeService = null
+        super.onDestroy()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Ignore focus/content chatter. A full scan is only useful after a window transition.
         if (event == null) return
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
@@ -28,60 +37,46 @@ class PhoneUseAccessibilityService : AccessibilityService() {\n    override fun 
         }
 
         val root = rootInActiveWindow ?: run {
-            // Fail closed internally. There is no action runner in this release to execute.
-            resetAnnouncement(packageName)
+            announceOnce(packageName, "Tela não verificável. A navegação automatizada foi bloqueada.")
             return
         }
-
         val visibleTexts = ArrayList<CharSequence?>()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
         var collectedLength = 0
-        var scanTruncated = false
-
+        var truncated = false
         try {
             while (queue.isNotEmpty() && visited < MAX_NODES && collectedLength < MAX_TEXT_LENGTH) {
                 val node = queue.removeFirst()
                 visited++
                 try {
                     if (node.isVisibleToUser && !node.isPassword) {
-                        node.text?.toString()?.let {
-                            visibleTexts.add(it)
-                            collectedLength += it.length
-                        }
-                        node.contentDescription?.toString()?.let {
-                            visibleTexts.add(it)
-                            collectedLength += it.length
-                        }
+                        node.text?.toString()?.let { visibleTexts.add(it); collectedLength += it.length }
+                        node.contentDescription?.toString()?.let { visibleTexts.add(it); collectedLength += it.length }
                     }
-                    for (index in 0 until node.childCount) {
-                        node.getChild(index)?.let(queue::addLast)
-                    }
+                    for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
                 } finally {
                     node.recycle()
                 }
             }
-            scanTruncated = queue.isNotEmpty() || visited >= MAX_NODES || collectedLength >= MAX_TEXT_LENGTH
+            truncated = queue.isNotEmpty() || visited >= MAX_NODES || collectedLength >= MAX_TEXT_LENGTH
         } catch (_: Exception) {
-            scanTruncated = true
+            truncated = true
         } finally {
             while (queue.isNotEmpty()) queue.removeFirst().recycle()
         }
 
-        val complete = visited > 0 && !scanTruncated && collectedLength < MAX_TEXT_LENGTH
+        val complete = visited > 0 && !truncated && collectedLength < MAX_TEXT_LENGTH
         val decision = FinancialAppGuard.inspect(packageName, visibleTexts, complete)
-        if (decision.blocked) {
-            announceOnce(packageName, decision.reason)
-        } else {
-            resetAnnouncement(packageName)
-        }
+        if (decision.blocked) announceOnce(packageName, decision.reason)
+        else resetAnnouncement(packageName)
     }
 
     override fun onInterrupt() = Unit
 
     private fun announceOnce(packageName: String, reason: String?) {
-        val message = reason ?: "Tela não verificável. Recursos automatizados permanecem bloqueados."
+        val message = reason ?: "Tela não verificável. A navegação foi bloqueada."
         val key = "$packageName|$message"
         if (key == lastAnnouncement) return
         lastAnnouncement = key
@@ -96,5 +91,46 @@ class PhoneUseAccessibilityService : AccessibilityService() {\n    override fun 
         private const val MAX_NODES = 250
         private const val MAX_TEXT_LENGTH = 16000
         @Volatile private var lastAnnouncement: String? = null
+        @Volatile private var activeService: WeakReference<PhoneUseAccessibilityService>? = null
+
+        /** Back/Home are permitted only after a complete, local, fail-closed screen inspection. */
+        fun performGuardedNavigation(action: String): Boolean {
+            val service = activeService?.get() ?: return false
+            if (action != "go_back" && action != "go_home") return false
+            val root = service.rootInActiveWindow ?: return false
+            val activePackage = root.packageName?.toString()
+            val texts = ArrayList<CharSequence?>()
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            var visited = 0
+            var chars = 0
+            var complete = true
+            try {
+                while (queue.isNotEmpty() && visited < MAX_NODES && chars < MAX_TEXT_LENGTH) {
+                    val node = queue.removeFirst()
+                    visited++
+                    try {
+                        if (node.isVisibleToUser && !node.isPassword) {
+                            node.text?.toString()?.let { texts.add(it); chars += it.length }
+                            node.contentDescription?.toString()?.let { texts.add(it); chars += it.length }
+                        }
+                        for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+                    } finally {
+                        node.recycle()
+                    }
+                }
+                complete = queue.isEmpty() && visited in 1 until MAX_NODES && chars < MAX_TEXT_LENGTH
+            } catch (_: Exception) {
+                complete = false
+            } finally {
+                while (queue.isNotEmpty()) queue.removeFirst().recycle()
+            }
+            if (FinancialAppGuard.inspect(activePackage, texts, complete).blocked) return false
+            return when (action) {
+                "go_back" -> service.performGlobalAction(GLOBAL_ACTION_BACK)
+                "go_home" -> service.performGlobalAction(GLOBAL_ACTION_HOME)
+                else -> false
+            }
+        }
     }
 }
