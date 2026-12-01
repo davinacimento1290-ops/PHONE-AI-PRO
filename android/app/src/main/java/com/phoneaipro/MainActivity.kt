@@ -201,6 +201,12 @@ private fun PhoneAIChat(store: ChatStore) {
                             }
 
                             delay(1100)
+                            if (FloatingAssistantService.isStopRequested(appContext)) {
+                                error = "Tarefa cancelada pelo usuário."
+                                pendingAgentGoal = null
+                                completedAgentSteps = emptyList()
+                                return@launch
+                            }
                             val screen = PhoneUseAccessibilityService.readSafeScreen()
                             if (!screen.allowed) {
                                 error = "Ação executada, mas a próxima etapa foi bloqueada: " +
@@ -218,6 +224,12 @@ private fun PhoneAIChat(store: ChatStore) {
                                 completedAgentSteps,
                                 true
                             )
+                            if (FloatingAssistantService.isStopRequested(appContext)) {
+                                error = "Tarefa cancelada pelo usuário."
+                                pendingAgentGoal = null
+                                completedAgentSteps = emptyList()
+                                return@launch
+                            }
                             if (next.isEmpty()) {
                                 error = "Tarefa concluída. " + (completedAgentSteps.lastOrNull() ?: result)
                                 pendingAgentGoal = null
