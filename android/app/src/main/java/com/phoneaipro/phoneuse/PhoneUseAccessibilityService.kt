@@ -8,29 +8,28 @@ import com.phoneaipro.security.FinancialAppGuard
 import java.util.ArrayDeque
 
 /**
- * Local safety monitor. It does not click, type, scroll, capture screenshots,
- * or transmit screen content. It classifies and announces financial or ambiguous screens.
- * The autonomous action runner is intentionally not enabled in this component.
+ * Local, read-only safety monitor.
+ * It never clicks, types, scrolls, captures screenshots or sends screen data.
+ * No autonomous action runner is enabled in this version.
  */
 class PhoneUseAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val packageName = event?.packageName?.toString()
+        // Ignore focus/content chatter. A full scan is only useful after a window transition.
+        if (event == null) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        ) return
+
+        val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
         val packageDecision = FinancialAppGuard.inspectPackage(packageName)
         if (packageDecision.blocked) {
-            announceBlock(packageDecision.reason)
+            announceOnce(packageName, packageDecision.reason)
             return
         }
 
-        val root = rootInActiveWindow
-        if (root == null) {
-            announceBlock("Não foi possível verificar a tela atual. A automação foi bloqueada.")
-            return
-        }
-
-        val rootPackage = root.packageName?.toString()
-        if (rootPackage != packageName) {
-            root.recycle()
-            announceBlock("A tela mudou durante a verificação. A automação foi bloqueada.")
+        val root = rootInActiveWindow ?: run {
+            // Fail closed internally. There is no action runner in this release to execute.
+            resetAnnouncement(packageName)
             return
         }
 
@@ -57,8 +56,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                         }
                     }
                     for (index in 0 until node.childCount) {
-                        val child = node.getChild(index) ?: continue
-                        queue.add(child)
+                        node.getChild(index)?.let(queue::addLast)
                     }
                 } finally {
                     node.recycle()
@@ -68,27 +66,30 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             scanTruncated = true
         } finally {
-            while (queue.isNotEmpty()) {
-                queue.removeFirst().recycle()
-            }
+            while (queue.isNotEmpty()) queue.removeFirst().recycle()
         }
 
         val complete = visited > 0 && !scanTruncated && collectedLength < MAX_TEXT_LENGTH
         val decision = FinancialAppGuard.inspect(packageName, visibleTexts, complete)
         if (decision.blocked) {
-            announceBlock(decision.reason)
+            announceOnce(packageName, decision.reason)
         } else {
-            lastAnnouncement = null
+            resetAnnouncement(packageName)
         }
     }
 
     override fun onInterrupt() = Unit
 
-    private fun announceBlock(reason: String?) {
-        val message = reason ?: "Tela não verificada. PHONE AI PRO bloqueado por segurança."
-        if (message == lastAnnouncement) return
-        lastAnnouncement = message
+    private fun announceOnce(packageName: String, reason: String?) {
+        val message = reason ?: "Tela não verificável. Recursos automatizados permanecem bloqueados."
+        val key = "$packageName|$message"
+        if (key == lastAnnouncement) return
+        lastAnnouncement = key
         Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun resetAnnouncement(packageName: String) {
+        if (lastAnnouncement?.startsWith("$packageName|") == true) lastAnnouncement = null
     }
 
     companion object {
