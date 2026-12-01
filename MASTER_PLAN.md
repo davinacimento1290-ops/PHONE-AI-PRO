@@ -6,6 +6,7 @@
 - Segredos exclusivamente no backend.
 - Itens só são marcados como concluídos após implementação e verificação.
 - A proteção financeira é local, fail-closed e não pode ser liberada pelo modelo ou backend.
+- Ações no telefone são executadas pelo serviço Android de Acessibilidade, nunca por instruções textuais fingindo que a ação ocorreu.
 
 ## Fase 1 — Fundação
 - [x] Android Kotlin + Jetpack Compose.
@@ -23,30 +24,35 @@
 - [ ] Memória persistente com consentimento, revisão e exclusão.
 
 ## Fase 3 — Phone Use / Agente Android
-- [x] Endpoint de planejamento estruturado `POST /v1/agent/plan`.
-- [x] Planejamento limitado a cinco etapas.
-- [x] Lista fechada de ferramentas: `open_app`, `go_home`, `go_back`.
-- [x] Validação do plano no servidor e novamente no cliente Android.
+- [x] Endpoint de planejamento estruturado POST /v1/agent/plan.
+- [x] Planejamento de uma única próxima ação por chamada.
+- [x] Ciclo de replanejamento com objetivo, histórico de etapas e contexto da tela atual.
 - [x] Catálogo local de aplicativos lançáveis, sem permissão ampla QUERY_ALL_PACKAGES.
-- [x] Filtro de pacotes financeiros antes de abrir apps.
-- [x] Prévia do plano e confirmação explícita antes da execução.
-- [x] Executor inicial para abrir apps e navegar para Home/Back.
+- [x] Abrir aplicativos não financeiros.
+- [x] Ler árvore de acessibilidade com rótulos e estados de controles visíveis.
+- [x] Tocar em controle identificado por rótulo único, com validação da tela atual.
+- [x] Preencher somente campos editáveis identificados como busca/endereço; sem submeter ou pressionar Enter.
+- [x] Rolar uma lista somente quando o alvo rolável é identificado sem ambiguidade.
+- [x] Voltar e ir à tela inicial após inspeção local completa.
+- [x] Prévia e aprovação explícita antes de cada ação.
 - [x] Serviço flutuante em primeiro plano com estado da etapa e botão Parar.
-- [x] Estado de cancelamento consultado entre etapas.
-- [ ] Toques, digitação e rolagem em elementos comuns.
-- [ ] Planejamento com estado da tela e confirmação individual de ações sensíveis.
+- [x] Limite de 15 ações por tarefa e verificação da tela entre ações.
 - [ ] Retomada de tarefas após morte do processo ou reinicialização.
-- [ ] Progresso com resultado verificado após cada etapa.
+- [ ] Progresso persistente e recuperação de falhas transitórias.
+- [ ] Testes instrumentados em aparelho real com diferentes fabricantes e versões Android.
 
 ## Fase 4 — Segurança e privacidade
 - [x] Política Kotlin local para detectar pacotes e textos financeiros.
-- [x] Inspeção local da árvore de acessibilidade com limite de nós e tamanho.
 - [x] Bloqueio fail-closed quando a tela não pode ser verificada.
-- [x] Back/Home só executados após inspeção local completa.
-- [x] Conteúdo de tela não é enviado ao backend pelo agente.
-- [ ] Testes automatizados da política financeira e do executor.
+- [x] Valores de campos marcados como senha omitidos da árvore enviada ao modelo.
+- [x] Texto de tela enviado somente para o provedor escolhido quando a tarefa aprovada precisa de uma próxima etapa.
+- [x] Bloqueio local de rótulos associados a envio, compra, pagamento, exclusão, confirmação e segurança.
+- [x] Digitação limitada a campos de busca/endereço, sem submissão.
+- [x] Alvos ambíguos ou listas roláveis não identificadas são recusados.
+- [ ] Redação adicional de dados pessoais, códigos e números sensíveis que apareçam fora de campos de senha.
+- [ ] Testes automatizados específicos da política financeira e dos bloqueios de ações.
 - [ ] Revisão de segurança específica para Xiaomi HyperOS.
-- [ ] Auditoria de privacidade e logs sem conteúdo de tela, valores ou credenciais.
+- [ ] Auditoria de privacidade, política de retenção e logs sem conteúdo de tela ou credenciais.
 
 ## Fase 5 — Assistência de programação
 - [x] Instruções de sistema para gerar código executável, revisar arquitetura, diagnosticar bugs e propor testes.
@@ -56,15 +62,18 @@
 - [ ] Histórico de alterações e diff antes de aplicar mudanças em arquivos.
 
 ## Fase 6 — Qualidade e lançamento
-- [ ] Executar testes backend no CI.
-- [ ] Compilar APK Android no CI.
+- [ ] Executar testes backend no CI após esta revisão.
+- [ ] Compilar APK Android no CI após esta revisão.
 - [ ] Testar instalação, permissões, overlay e execução em aparelho real.
+- [ ] Testar leitura, toque, digitação de busca, rolagem e cancelamento em apps comuns.
 - [ ] Revisar regras atuais da Google Play para Accessibility API e serviços em primeiro plano.
 - [ ] Política de privacidade e checklist de publicação.
 
 ## Estado atual
-O repositório está sendo desenvolvido na branch `feature/chat-history-room`. O agente recebe um plano estruturado da IA, mostra as etapas para aprovação e executa somente abertura de aplicativos não financeiros e navegação Back/Home. A navegação Back/Home depende do serviço de Acessibilidade estar ativado e de a tela atual passar na inspeção local. O overlay informa a etapa e o botão Parar grava um pedido de cancelamento consultado entre ações.
+A branch de trabalho é feature/chat-history-room. O agente foi ampliado para um ciclo de uma ação por vez: o modelo recebe o objetivo e, após cada aprovação e execução, recebe uma nova árvore textual da tela para escolher o próximo passo. As ações atualmente permitidas são abrir app não financeiro, ler rótulos visíveis, tocar em um controle único, preencher campos de busca/endereço, rolar uma lista identificada e usar Voltar/Início. O limite é de 15 ações por tarefa.
 
-A camada de conversa agora instrui Gemini e OpenRouter a atuar como assistentes técnicos: gerar código real, revisar arquivos fornecidos, diagnosticar erros, propor testes e distinguir recursos Android disponíveis de permissões ausentes. Isso é orientação do modelo, não um executor de código; execução e testes automatizados continuam pendentes.
+O serviço não envia screenshots. Valores de campos de senha são omitidos. O texto visível da tela pode ser enviado ao provedor Gemini/OpenRouter selecionado para planejar a próxima ação, e a interface informa isso antes da aprovação. Pacotes e telas financeiras, alvos ambíguos e controles associados a operações sensíveis são bloqueados localmente. Envio de mensagens, publicação, compra, pagamento, exclusão, alterações de segurança, submissão de formulários, digitação de senhas e códigos não fazem parte das ações permitidas.
 
-Ainda não é um agente geral: não toca em botões de aplicativos, não digita, não rola telas, não faz compras, pagamentos, banking, envio de mensagens, exclusões, publicações nem altera configurações sensíveis. Essas ações permanecem fora da lista permitida. Build e testes desta revisão ainda precisam ser confirmados.
+A referência arquitetural analisada foi o projeto público OpenPhoneUse (MIT), especialmente seu modelo de módulos de ferramentas, leitura de árvore de acessibilidade, validação do alvo na tela atual e loop de replanejamento. O PHONE AI PRO mantém sua própria implementação Kotlin/FastAPI; não foi copiado nem substituído pelo projeto de referência.
+
+A implementação foi gravada na branch de trabalho, mas ainda não está confirmada por compilação, testes de CI ou teste em aparelho real. Swipe, gestos de pinça, screenshot/visão de pixels, tarefas em segundo plano sem a interface e retomada após reinicialização continuam fora do escopo desta revisão.
