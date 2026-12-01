@@ -40,8 +40,9 @@
 - [x] Não importar Activities, Composables, telas, navegação visual ou tema do OpenPhoneUse.
 - [x] Redigir valores de campos editáveis/senha antes de formar o contexto enviado ao modelo.
 - [x] Registrar atribuição e licença MIT em THIRD_PARTY_NOTICES.md.
-- [ ] Integrar resolução de nós por caminho/posição ao executor de toque, digitação e rolagem.
-- [ ] Portar gestos avançados apenas depois de validação de risco, limites de tela e testes reais.
+- [x] Integrar resolução de elementos numerados ao toque usando árvore nova e revalidação do nó vivo por caminho/posição.
+- [ ] Implementar captura visual segura e interpretação multimodal; depende de contrato de imagem no backend e política de redação antes de enviar pixels.
+- [ ] Portar gestos avançados (swipe/pinch) apenas depois de validação de risco, limites de tela e testes reais.
 
 
 ## Núcleo do agente independente (antes da integração)
@@ -114,7 +115,7 @@ O repositório de referência usa a pasta `bench/`, com `bench/run.py` e `bench/
 ## Estado atual
 A branch de trabalho é feature/chat-history-room. O agente foi ampliado para um ciclo de uma ação por vez: o modelo recebe o objetivo e, após cada aprovação e execução, recebe uma nova árvore textual da tela para escolher o próximo passo. As ações atualmente permitidas são abrir app não financeiro, ler rótulos visíveis, tocar em um controle único, preencher campos de busca/endereço, rolar uma lista identificada e usar Voltar/Início. O limite é de 15 ações por tarefa.
 
-O serviço não envia screenshots. Valores de campos de senha são omitidos. O texto visível da tela pode ser enviado ao provedor Gemini/OpenRouter selecionado para planejar a próxima ação, e a interface informa isso antes da aprovação. Pacotes e telas financeiras, alvos ambíguos e controles associados a operações sensíveis são bloqueados localmente. Envio de mensagens, publicação, compra, pagamento, exclusão, alterações de segurança, submissão de formulários, digitação de senhas e códigos não fazem parte das ações permitidas.
+O serviço ainda não envia screenshots nem interpreta pixels; a captura visual depende de contrato multimodal no backend e redação de dados antes do envio. Elementos numerados agora podem ser tocados por índice após reconstrução da árvore e revalidação do nó vivo. O serviço registra revisões de eventos para espera adaptativa; falhas de ação provocam releitura e replanejamento, sem repetir cegamente a ação. Valores de campos de senha são omitidos. O texto visível da tela pode ser enviado ao provedor Gemini/OpenRouter selecionado para planejar a próxima ação, e a interface informa isso antes da aprovação. Pacotes e telas financeiras, alvos ambíguos e controles associados a operações sensíveis são bloqueados localmente. Envio de mensagens, publicação, compra, pagamento, exclusão, alterações de segurança, submissão de formulários, digitação de senhas e códigos não fazem parte das ações permitidas.
 
 A referência arquitetural e de código é o projeto público OpenPhoneUse (MIT). Foi importado e adaptado apenas o núcleo não visual de leitura de janelas/árvore de acessibilidade, modelo de nós, oclusão e compressão do contexto de tela. A interface, chat, menus, tema, navegação e serviço flutuante continuam sendo do PHONE AI PRO. A atribuição e o texto da licença estão em THIRD_PARTY_NOTICES.md. A integração do leitor estruturado já alimenta o contexto da IA; a resolução de nós do motor ainda precisa ser ligada a todas as ações.
 
