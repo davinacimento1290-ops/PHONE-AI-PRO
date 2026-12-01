@@ -53,11 +53,11 @@
 - [x] Omitir conteúdo digitado dos registros de etapas.
 - [x] Criar testes unitários isolados para o núcleo e registry (ainda não executados no CI).
 - [x] Implementar política central AgentActionPolicy, pura e testável, antes da aprovação e execução; proteções Android continuam como autoridade final.
-- [ ] Implementar journal de tela e histórico persistente de tarefas em Room.
+- [ ] Implementar journal e histórico persistente de tarefas em Room (planejado; ainda não gravar metas, texto digitado, conteúdo de tela ou credenciais).
 - [x] Criar registry modular com roteamento único por ação e rejeição de módulos/ações duplicados.
 - [x] Criar módulos concretos AppLaunchAgentModule, NavigationAgentModule e ScreenInteractionAgentModule, delegando ao executor Android existente.
 - [x] Criar adaptadores Android para planejador, leitura segura de tela, aprovação injetável, cancelamento e estabilização.
-- [ ] Integrar AgentLoopCore ao fluxo de chat sem duplicar a lógica existente em MainActivity; o runtime já pode ser montado, mas a aprovação visual ainda precisa ser conectada ao diálogo do chat.
+- [x] Integrar AgentLoopCore ao fluxo de chat por PhoneAgentRuntime, reutilizando o diálogo Compose para aprovar cada ação sem duplicar o executor Android.
 - [ ] Executar testes unitários Kotlin e testes backend (testes da política foram adicionados; execução ainda pendente).
 - [ ] Fazer uma única compilação Android completa após terminar a integração.
 - [ ] Validar ações no aparelho real.
@@ -118,4 +118,4 @@ O serviço não envia screenshots. Valores de campos de senha são omitidos. O t
 
 A referência arquitetural e de código é o projeto público OpenPhoneUse (MIT). Foi importado e adaptado apenas o núcleo não visual de leitura de janelas/árvore de acessibilidade, modelo de nós, oclusão e compressão do contexto de tela. A interface, chat, menus, tema, navegação e serviço flutuante continuam sendo do PHONE AI PRO. A atribuição e o texto da licença estão em THIRD_PARTY_NOTICES.md. A integração do leitor estruturado já alimenta o contexto da IA; a resolução de nós do motor ainda precisa ser ligada a todas as ações.
 
-A política central, os três módulos Android concretos e os adaptadores das portas foram gravados na branch de trabalho. O PhoneAgentRuntime monta o AgentLoopCore, mas ainda não foi conectado ao fluxo Compose/MainActivity. Os testes foram escritos, porém ainda não foram executados; nada nesta etapa está confirmado por compilação ou teste em aparelho real. Swipe, gestos de pinça, screenshot/visão de pixels, tarefas em segundo plano sem a interface e retomada após reinicialização continuam fora do escopo desta revisão.
+A política central, os três módulos Android concretos e os adaptadores das portas foram gravados na branch de trabalho. O botão “Executar no celular” agora usa PhoneAgentRuntime e AgentLoopCore; o diálogo Compose entrega a aprovação individual e o resultado é salvo na conversa. O journal Room de tarefas ainda está pendente. Os testes foram escritos, porém ainda não foram executados; nada nesta etapa está confirmado por compilação ou teste em aparelho real. Swipe, gestos de pinça, screenshot/visão de pixels, tarefas em segundo plano sem a interface e retomada após reinicialização continuam fora do escopo desta revisão.
