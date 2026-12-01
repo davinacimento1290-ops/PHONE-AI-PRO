@@ -70,3 +70,9 @@ class ScrollAgentModule(context: Context) : PhoneTaskModule(
     moduleId = "screen-scroll",
     actions = setOf("scroll")
 )
+
+class GestureAgentModule(context: Context) : PhoneTaskModule(
+    context,
+    moduleId = "screen-gestures",
+    actions = setOf("swipe", "pinch", "rotate", "two_finger_swipe")
+)
