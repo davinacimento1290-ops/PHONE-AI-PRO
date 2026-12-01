@@ -11,15 +11,21 @@ data class LaunchableApp(val label: String, val packageName: String)
 /** Lists launchable apps while excluding finance-related packages. */
 class AppCatalog(context: Context) {
     private val appContext = context.applicationContext
+    private val restrictedAppPattern = Regex(
+        "(?i)\\b(casino|betting|gambling|poker|slots|sportsbook|apostas?|cassino|vape|nicotine|porn|adult|xxx|firearm|weapon|gun|knife|sword|arma|pistola|rifle|fuzil|municao|munição)\\b"
+    )
     @Suppress("DEPRECATION")
     fun listSafeApps(): List<LaunchableApp> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return appContext.packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
             .mapNotNull { info ->
                 val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-                if (pkg == appContext.packageName || FinancialAppGuard.inspectPackage(pkg).blocked) return@mapNotNull null
+                if (pkg == appContext.packageName || FinancialAppGuard.inspectPackage(pkg).blocked ||
+                    restrictedAppPattern.containsMatchIn(pkg)
+                ) return@mapNotNull null
                 val label = info.loadLabel(appContext.packageManager)?.toString()?.trim().orEmpty()
-                if (label.isBlank()) null else LaunchableApp(label, pkg)
+                if (label.isBlank() || restrictedAppPattern.containsMatchIn(label)) null
+                else LaunchableApp(label, pkg)
             }.distinctBy { it.packageName }.sortedBy { it.label.lowercase(Locale.ROOT) }
     }
     fun findSafeApp(name: String): LaunchableApp? {
