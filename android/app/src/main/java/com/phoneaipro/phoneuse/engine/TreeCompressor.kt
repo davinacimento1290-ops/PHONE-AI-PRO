@@ -100,7 +100,7 @@ object TreeCompressor {
 
     /** On screen = not under a window above, bounds non-empty and intersecting (0,0,displayWidth,displayHeight). */
     private fun visible(n: UiNode, s: ScreenSnapshot): Boolean {
-        if (n.covered) return false
+        if (n.covered || !n.visibleToUser) return false
         val b = n.bounds
         if (b.isEmpty) return false
         return b.left < s.displayWidth && b.right > 0 && b.top < s.displayHeight && b.bottom > 0
