@@ -94,6 +94,8 @@ class AgentLoopCore(
     private val settler: AgentUiSettlerPort,
     private val maxRepeatedScreens: Int = 3
 ) {
+    init { require(maxRepeatedScreens in 2..10) { "maxRepeatedScreens deve estar entre 2 e 10." } }
+
     suspend fun run(request: AgentRunRequest): AgentRunResult {
         val goal = request.goal.trim()
         if (goal.isEmpty()) return result(AgentRunStatus.FAILED, emptyList(), "O objetivo está vazio.")
@@ -173,8 +175,8 @@ class AgentLoopCore(
 
             val before = screen.fingerprint.takeIf { hasScreen && it.isNotBlank() }
             if (execution.terminal) {
-                records += record(records.size + 1, action, execution.message, before, null)
-                return result(AgentRunStatus.COMPLETED, records, execution.message)
+                records += record(records.size + 1, action, safeResult(action, execution.message), before, null)
+                return result(AgentRunStatus.COMPLETED, records, safeResult(action, execution.message))
             }
 
             try {
@@ -186,7 +188,7 @@ class AgentLoopCore(
                 )
             }
             if (stop.isStopRequested()) {
-                records += record(records.size + 1, action, execution.message, before, null)
+                records += record(records.size + 1, action, safeResult(action, execution.message), before, null)
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
 
@@ -199,7 +201,7 @@ class AgentLoopCore(
                 )
             }
             if (!screen.allowed) {
-                records += record(records.size + 1, action, execution.message, before, null)
+                records += record(records.size + 1, action, safeResult(action, execution.message), before, null)
                 return result(
                     AgentRunStatus.BLOCKED, records,
                     screen.reason ?: "A próxima tela não pôde ser verificada."
@@ -207,7 +209,7 @@ class AgentLoopCore(
             }
 
             records += record(
-                records.size + 1, action, execution.message, before,
+                records.size + 1, action, safeResult(action, execution.message), before,
                 screen.fingerprint.takeIf { it.isNotBlank() }
             )
             // Never store text entered into fields in the journal.
@@ -266,8 +268,11 @@ class AgentLoopCore(
             "go_home" -> "Foi para a tela inicial"
             else -> "Executou uma ação"
         }
-        return "$label: ${result.take(180)}"
+        return "$label: ${safeResult(action, result).take(180)}"
     }
+
+    private fun safeResult(action: AgentAction, result: String): String =
+        if (action.action == "type_text") "Campo preenchido; conteúdo omitido." else result.take(300)
 
     private fun record(
         number: Int,
@@ -279,7 +284,7 @@ class AgentLoopCore(
         number = number,
         action = action.action,
         reason = action.reason.take(120),
-        result = result.take(300),
+        result = safeResult(action, result),
         screenBefore = before,
         screenAfter = after
     )
