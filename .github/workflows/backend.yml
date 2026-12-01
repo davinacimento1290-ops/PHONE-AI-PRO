@@ -15,6 +15,7 @@ jobs:
       - name: Run API tests
         working-directory: backend
         run: PYTHONPATH=. pytest -q
-      - name: Compile Python modules
-        working-directory: backend
-        run: python -m compileall -q app
+      - name: Validate standalone benchmark suite
+        run: python bench/run.py --validate-only
+      - name: Compile backend and benchmark Python modules
+        run: python -m compileall -q backend/app backend/tests bench
