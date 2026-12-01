@@ -32,8 +32,9 @@ class AppCatalog(context: Context) {
         val query = normalize(name)
         if (query.isBlank()) return null
         val apps = listSafeApps()
-        return apps.firstOrNull { normalize(it.label) == query }
-            ?: apps.firstOrNull { normalize(it.label).contains(query) }
+        apps.firstOrNull { normalize(it.label) == query }?.let { return it }
+        val partialMatches = apps.filter { normalize(it.label).contains(query) }
+        return partialMatches.singleOrNull()
     }
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
