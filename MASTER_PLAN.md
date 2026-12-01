@@ -48,7 +48,14 @@
 - [ ] Revisão de segurança específica para Xiaomi HyperOS.
 - [ ] Auditoria de privacidade e logs sem conteúdo de tela, valores ou credenciais.
 
-## Fase 5 — Qualidade e lançamento
+## Fase 5 — Assistência de programação
+- [x] Instruções de sistema para gerar código executável, revisar arquitetura, diagnosticar bugs e propor testes.
+- [x] Orientação para não alegar compilação, execução ou testes que não ocorreram.
+- [ ] Fluxo de anexar arquivos de projeto ao chat para análise contextual.
+- [ ] Integração com ferramentas reais de execução/testes em ambiente isolado.
+- [ ] Histórico de alterações e diff antes de aplicar mudanças em arquivos.
+
+## Fase 6 — Qualidade e lançamento
 - [ ] Executar testes backend no CI.
 - [ ] Compilar APK Android no CI.
 - [ ] Testar instalação, permissões, overlay e execução em aparelho real.
@@ -56,6 +63,8 @@
 - [ ] Política de privacidade e checklist de publicação.
 
 ## Estado atual
-As mudanças desta etapa foram enviadas à branch `feature/chat-history-room`. O agente agora recebe um plano estruturado da IA, mostra as etapas para aprovação e executa somente abertura de aplicativos não financeiros e navegação Back/Home. A navegação Back/Home depende do serviço de Acessibilidade estar ativado e de a tela atual passar na inspeção local. O overlay informa a etapa e o botão Parar grava um pedido de cancelamento consultado entre ações.
+O repositório está sendo desenvolvido na branch `feature/chat-history-room`. O agente recebe um plano estruturado da IA, mostra as etapas para aprovação e executa somente abertura de aplicativos não financeiros e navegação Back/Home. A navegação Back/Home depende do serviço de Acessibilidade estar ativado e de a tela atual passar na inspeção local. O overlay informa a etapa e o botão Parar grava um pedido de cancelamento consultado entre ações.
 
-Ainda não é um agente geral: não toca em botões de aplicativos, não digita, não rola telas, não faz compras, pagamentos, envio de mensagens, exclusões, publicações nem altera configurações sensíveis. Essas ações permanecem fora da lista permitida. Build e testes desta revisão ainda precisam ser confirmados.
+A camada de conversa agora instrui Gemini e OpenRouter a atuar como assistentes técnicos: gerar código real, revisar arquivos fornecidos, diagnosticar erros, propor testes e distinguir recursos Android disponíveis de permissões ausentes. Isso é orientação do modelo, não um executor de código; execução e testes automatizados continuam pendentes.
+
+Ainda não é um agente geral: não toca em botões de aplicativos, não digita, não rola telas, não faz compras, pagamentos, banking, envio de mensagens, exclusões, publicações nem altera configurações sensíveis. Essas ações permanecem fora da lista permitida. Build e testes desta revisão ainda precisam ser confirmados.
