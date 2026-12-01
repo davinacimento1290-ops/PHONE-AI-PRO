@@ -57,7 +57,7 @@ private fun PhoneAIChat(store: ChatStore) {
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current
     val preferences = remember { appContext.getSharedPreferences("phone_ai_pro_settings", Context.MODE_PRIVATE) }
-    var selectedProvider by remember { mutableStateOf(preferences.getString("provider", "gemini") ?: "gemini") }
+    var selectedProvider by remember { mutableStateOf(preferences.getString("provider", "openrouter") ?: "openrouter") }
     var apiBaseUrl by remember { mutableStateOf(preferences.getString("api_base_url", BuildConfig.API_BASE_URL).orEmpty()) }
     var settingsOpen by remember { mutableStateOf(false) }
     var voiceModeEnabled by remember { mutableStateOf(preferences.getBoolean("voice_mode_enabled", false)) }
