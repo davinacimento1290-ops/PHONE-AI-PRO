@@ -60,4 +60,34 @@ class AgentActionPolicyTest {
         )
     }
 
+    @Test fun acceptsBoundedAndroidGestures() {
+        assertNull(AgentActionPolicy.validate(
+            AgentAction("swipe", null, "Deslizar", x1 = 100, y1 = 200, x2 = 100, y2 = 900)
+        ))
+        assertNull(AgentActionPolicy.validate(
+            AgentAction("pinch", null, "Ampliar", centerX = 540, centerY = 900, zoomIn = true)
+        ))
+        assertNull(AgentActionPolicy.validate(
+            AgentAction("rotate", null, "Girar", centerX = 540, centerY = 900, degrees = 90)
+        ))
+        assertNull(AgentActionPolicy.validate(
+            AgentAction("two_finger_swipe", null, "Mover com dois dedos", x1 = 100, y1 = 500, x2 = 800, y2 = 500)
+        ))
+    }
+
+    @Test fun rejectsOutOfRangeGestureCoordinatesAndDurations() {
+        assertEquals(
+            "Coordenadas de gesto inválidas.",
+            AgentActionPolicy.validate(
+                AgentAction("swipe", null, "Deslizar", x1 = -1, y1 = 20, x2 = 30, y2 = 40)
+            )
+        )
+        assertEquals(
+            "Duração de gesto inválida.",
+            AgentActionPolicy.validate(
+                AgentAction("pinch", null, "Ampliar", centerX = 540, centerY = 900, zoomIn = true, durationMs = 9000)
+            )
+        )
+    }
+
 }
