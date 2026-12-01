@@ -1,16 +1,26 @@
 package com.phoneaipro.phoneuse
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.phoneaipro.security.FinancialAppGuard
 import java.lang.ref.WeakReference
+import java.text.Normalizer
 import java.util.ArrayDeque
+import java.util.Locale
+
+data class SafeScreenSnapshot(
+    val allowed: Boolean,
+    val content: String = "",
+    val reason: String? = null
+)
 
 /**
- * Local accessibility monitor and restricted navigation bridge.
- * It never clicks UI nodes, types text, scrolls, captures screenshots or uploads screen data.
+ * Screen reader and restricted action bridge.
+ * Password values are never read. Financial or incomplete screens fail closed.
+ * Text entry is limited to visible search/address fields; submit is never performed.
  */
 class PhoneUseAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
@@ -29,48 +39,23 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
         ) return
 
-        val packageName = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
-        val packageDecision = FinancialAppGuard.inspectPackage(packageName)
-        if (packageDecision.blocked) {
-            announceOnce(packageName, packageDecision.reason)
+        val inspection = inspectActiveScreen()
+        if (inspection == null) {
+            val packageName = event.packageName?.toString().orEmpty()
+            announceOnce(packageName, "Tela não verificável. A automação foi bloqueada.")
             return
         }
-
-        val root = rootInActiveWindow ?: run {
-            announceOnce(packageName, "Tela não verificável. A navegação automatizada foi bloqueada.")
-            return
-        }
-        val visibleTexts = ArrayList<CharSequence?>()
-        val queue = ArrayDeque<AccessibilityNodeInfo>()
-        queue.add(root)
-        var visited = 0
-        var collectedLength = 0
-        var truncated = false
         try {
-            while (queue.isNotEmpty() && visited < MAX_NODES && collectedLength < MAX_TEXT_LENGTH) {
-                val node = queue.removeFirst()
-                visited++
-                try {
-                    if (node.isVisibleToUser && !node.isPassword) {
-                        node.text?.toString()?.let { visibleTexts.add(it); collectedLength += it.length }
-                        node.contentDescription?.toString()?.let { visibleTexts.add(it); collectedLength += it.length }
-                    }
-                    for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
-                } finally {
-                    node.recycle()
-                }
-            }
-            truncated = queue.isNotEmpty() || visited >= MAX_NODES || collectedLength >= MAX_TEXT_LENGTH
-        } catch (_: Exception) {
-            truncated = true
+            val decision = FinancialAppGuard.inspect(
+                inspection.packageName,
+                inspection.visibleTexts,
+                inspection.complete
+            )
+            if (decision.blocked) announceOnce(inspection.packageName, decision.reason)
+            else resetAnnouncement(inspection.packageName)
         } finally {
-            while (queue.isNotEmpty()) queue.removeFirst().recycle()
+            inspection.recycle()
         }
-
-        val complete = visited > 0 && !truncated && collectedLength < MAX_TEXT_LENGTH
-        val decision = FinancialAppGuard.inspect(packageName, visibleTexts, complete)
-        if (decision.blocked) announceOnce(packageName, decision.reason)
-        else resetAnnouncement(packageName)
     }
 
     override fun onInterrupt() = Unit
@@ -87,49 +72,309 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (lastAnnouncement?.startsWith("$packageName|") == true) lastAnnouncement = null
     }
 
+    private data class Inspection(
+        val packageName: String,
+        val nodes: List<AccessibilityNodeInfo>,
+        val visibleTexts: List<CharSequence?>,
+        val lines: List<String>,
+        val complete: Boolean
+    ) {
+        fun recycle() {
+            nodes.forEach { runCatching { it.recycle() } }
+        }
+    }
+
+    /**
+     * Keeps the live nodes only for the duration of one local operation. Editable field values
+     * are deliberately omitted from the screen context; only their hint/label is exposed.
+     */
+    private fun inspectActiveScreen(): Inspection? {
+        val root = rootInActiveWindow ?: return null
+        val packageName = root.packageName?.toString().orEmpty()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        val nodes = ArrayList<AccessibilityNodeInfo>()
+        val visibleTexts = ArrayList<CharSequence?>()
+        val lines = ArrayList<String>()
+        var chars = 0
+        var index = 0
+        var complete = false
+        queue.add(root)
+
+        try {
+            while (queue.isNotEmpty() && nodes.size < MAX_NODES && chars < MAX_TEXT_LENGTH) {
+                val node = queue.removeFirst()
+                nodes.add(node)
+                if (node.isVisibleToUser && !node.isPassword) {
+                    val editable = node.isEditable
+                    val label = if (editable) {
+                        node.hintText?.toString().orEmpty()
+                    } else {
+                        listOfNotNull(
+                            node.text?.toString(),
+                            node.contentDescription?.toString(),
+                            node.hintText?.toString()
+                        ).joinToString(" ").trim()
+                    }
+
+                    if (!editable) {
+                        node.text?.toString()?.let {
+                            visibleTexts.add(it)
+                            chars += it.length
+                        }
+                    }
+                    node.contentDescription?.toString()?.let {
+                        visibleTexts.add(it)
+                        chars += it.length
+                    }
+                    node.hintText?.toString()?.let {
+                        visibleTexts.add(it)
+                        chars += it.length
+                    }
+
+                    if (label.isNotBlank() && lines.size < MAX_SCREEN_LINES) {
+                        index++
+                        val flags = buildList {
+                            if (node.isClickable) add("clickable")
+                            if (editable) add("editable")
+                            if (node.isScrollable) add("scrollable")
+                        }.joinToString(" ")
+                        lines.add("[$index] " + label.take(180) + if (flags.isBlank()) "" else " ($flags)")
+                        chars += label.length
+                    }
+                }
+                for (childIndex in 0 until node.childCount) {
+                    node.getChild(childIndex)?.let(queue::addLast)
+                }
+            }
+            complete = queue.isEmpty() && nodes.isNotEmpty() && chars < MAX_TEXT_LENGTH
+            while (queue.isNotEmpty()) nodes.add(queue.removeFirst())
+            return Inspection(packageName, nodes, visibleTexts, lines, complete)
+        } catch (_: Exception) {
+            while (queue.isNotEmpty()) nodes.add(queue.removeFirst())
+            nodes.forEach { runCatching { it.recycle() } }
+            return null
+        }
+    }
+
+    private fun normalize(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    private fun labels(node: AccessibilityNodeInfo): List<String> = listOfNotNull(
+        node.text?.toString(),
+        node.contentDescription?.toString(),
+        node.hintText?.toString()
+    ).filter { it.isNotBlank() }
+
+    private fun matchesTarget(node: AccessibilityNodeInfo, target: String): Boolean {
+        val wanted = normalize(target)
+        return wanted.isNotBlank() && labels(node).any { label ->
+            val actual = normalize(label)
+            actual == wanted || actual.contains(wanted)
+        }
+    }
+
+    private fun hasClickableAncestor(node: AccessibilityNodeInfo): Boolean {
+        if (node.isClickable) return true
+        var parent = node.parent ?: return false
+        repeat(MAX_PARENT_DEPTH) {
+            if (parent.isClickable) {
+                parent.recycle()
+                return true
+            }
+            val next = parent.parent
+            parent.recycle()
+            parent = next ?: return false
+        }
+        parent.recycle()
+        return false
+    }
+
+    private fun clickNodeOrParent(node: AccessibilityNodeInfo): Boolean {
+        if (node.isClickable) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        var parent = node.parent ?: return false
+        repeat(MAX_PARENT_DEPTH) {
+            if (parent.isClickable) {
+                val success = parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                parent.recycle()
+                return success
+            }
+            val next = parent.parent
+            parent.recycle()
+            parent = next ?: return false
+        }
+        parent.recycle()
+        return false
+    }
+
+    private fun safeTap(target: String): String {
+        if (target.isBlank() || target.length > MAX_TARGET_LENGTH) return "ERRO: Controle inválido."
+        if (BLOCKED_TAP_WORDS.containsMatchIn(target)) {
+            return "ERRO: Esse controle pode enviar, comprar, excluir, confirmar ou alterar algo sensível. A ação foi bloqueada."
+        }
+        val inspection = inspectActiveScreen() ?: return "ERRO: Não foi possível ler a tela atual."
+        try {
+            val decision = FinancialAppGuard.inspect(
+                inspection.packageName, inspection.visibleTexts, inspection.complete
+            )
+            if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
+            val candidates = inspection.nodes.filter {
+                it.isVisibleToUser && !it.isPassword && matchesTarget(it, target) && hasClickableAncestor(it)
+            }
+            if (candidates.size != 1) {
+                return if (candidates.isEmpty()) "ERRO: Não encontrei um controle clicável chamado '$target' nesta tela."
+                else "ERRO: Encontrei mais de um controle chamado '$target'; não vou escolher no escuro."
+            }
+            return if (clickNodeOrParent(candidates.single())) "OK: Toque realizado em '$target'."
+            else "ERRO: O Android recusou o toque em '$target'."
+        } finally {
+            inspection.recycle()
+        }
+    }
+
+    private fun safeType(target: String, value: String): String {
+        if (target.isBlank() || target.length > MAX_TARGET_LENGTH || value.isBlank() ||
+            value.length > MAX_TYPED_LENGTH || value.contains('\n') || value.contains('\r')
+        ) return "ERRO: Campo ou texto inválido."
+        if (!SEARCH_FIELD_WORDS.containsMatchIn(target)) {
+            return "ERRO: Só é permitido preencher campos identificados como busca ou endereço."
+        }
+        val inspection = inspectActiveScreen() ?: return "ERRO: Não foi possível ler a tela atual."
+        try {
+            val decision = FinancialAppGuard.inspect(
+                inspection.packageName, inspection.visibleTexts, inspection.complete
+            )
+            if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
+            val candidates = inspection.nodes.filter {
+                it.isVisibleToUser && it.isEditable && !it.isPassword && matchesTarget(it, target) &&
+                    labels(it).any { label -> SEARCH_FIELD_WORDS.containsMatchIn(label) }
+            }
+            if (candidates.size != 1) {
+                return if (candidates.isEmpty()) "ERRO: Não encontrei um campo de busca editável chamado '$target'."
+                else "ERRO: O campo '$target' não é único; o texto não foi inserido."
+            }
+            val node = candidates.single()
+            val args = Bundle().apply {
+                putCharSequence(
+                    AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                    value
+                )
+            }
+            return if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                "OK: Texto inserido no campo de busca '$target'. Nada foi enviado."
+            } else {
+                "ERRO: O Android recusou o preenchimento do campo."
+            }
+        } finally {
+            inspection.recycle()
+        }
+    }
+
+    private fun safeScroll(direction: String, target: String?): String {
+        if (direction != "up" && direction != "down") return "ERRO: Direção de rolagem inválida."
+        val inspection = inspectActiveScreen() ?: return "ERRO: Não foi possível ler a tela atual."
+        try {
+            val decision = FinancialAppGuard.inspect(
+                inspection.packageName, inspection.visibleTexts, inspection.complete
+            )
+            if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
+            val candidates = inspection.nodes.filter { node ->
+                node.isVisibleToUser && node.isScrollable && !node.isPassword &&
+                    (target.isNullOrBlank() || matchesTarget(node, target))
+            }
+            if (candidates.isEmpty()) return "ERRO: Não encontrei uma lista rolável nesta tela."
+            if (!target.isNullOrBlank() && candidates.size != 1) {
+                return "ERRO: A lista indicada não é única; a rolagem foi cancelada."
+            }
+            val action = if (direction == "down") {
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            } else {
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            }
+            return if (candidates.first().performAction(action)) {
+                "OK: Lista rolada para " + if (direction == "down") "baixo." else "cima."
+            } else {
+                "ERRO: O Android não permitiu rolar esta lista."
+            }
+        } finally {
+            inspection.recycle()
+        }
+    }
+
     companion object {
-        private const val MAX_NODES = 250
-        private const val MAX_TEXT_LENGTH = 16000
+        private const val MAX_NODES = 350
+        private const val MAX_TEXT_LENGTH = 12000
+        private const val MAX_SCREEN_LINES = 100
+        private const val MAX_PARENT_DEPTH = 4
+        private const val MAX_TARGET_LENGTH = 120
+        private const val MAX_TYPED_LENGTH = 200
+
+        private val BLOCKED_TAP_WORDS = Regex(
+            "(?i)\\b(send|enviar|submit|publicar|postar|pagar|pay|pix|comprar|buy|purchase|excluir|delete|apagar|remover|confirmar|confirm|aceitar|allow|permiss[aã]o|permission|senha|password|security|seguran[cç]a|privacy|privacidade|transferir|transfer[eê]ncia|login|logout|sair da conta)\\b"
+        )
+        private val SEARCH_FIELD_WORDS = Regex(
+            "(?i)\\b(buscar|pesquisar|procurar|search|url|endere[cç]o|address|site)\\b"
+        )
+
         @Volatile private var lastAnnouncement: String? = null
         @Volatile private var activeService: WeakReference<PhoneUseAccessibilityService>? = null
+
+        fun readSafeScreen(): SafeScreenSnapshot {
+            val service = activeService?.get()
+                ?: return SafeScreenSnapshot(false, reason = "Ative o serviço de acessibilidade do PHONE AI PRO.")
+            val inspection = service.inspectActiveScreen()
+                ?: return SafeScreenSnapshot(false, reason = "A tela atual não pôde ser lida.")
+            try {
+                val decision = FinancialAppGuard.inspect(
+                    inspection.packageName, inspection.visibleTexts, inspection.complete
+                )
+                if (decision.blocked) {
+                    return SafeScreenSnapshot(false, reason = decision.reason)
+                }
+                if (inspection.lines.isEmpty()) {
+                    return SafeScreenSnapshot(false, reason = "A tela não contém controles de texto verificáveis.")
+                }
+                val content = buildString {
+                    append("app: ")
+                    append(inspection.packageName)
+                    append('\n')
+                    append(inspection.lines.joinToString("\n"))
+                }.take(MAX_TEXT_LENGTH)
+                return SafeScreenSnapshot(true, content)
+            } finally {
+                inspection.recycle()
+            }
+        }
+
+        fun performSafeTap(target: String): String =
+            activeService?.get()?.safeTap(target) ?: "ERRO: Serviço de acessibilidade indisponível."
+
+        fun performSafeText(target: String, value: String): String =
+            activeService?.get()?.safeType(target, value) ?: "ERRO: Serviço de acessibilidade indisponível."
+
+        fun performSafeScroll(direction: String, target: String?): String =
+            activeService?.get()?.safeScroll(direction, target) ?: "ERRO: Serviço de acessibilidade indisponível."
 
         /** Back/Home are permitted only after a complete, local, fail-closed screen inspection. */
         fun performGuardedNavigation(action: String): Boolean {
             val service = activeService?.get() ?: return false
             if (action != "go_back" && action != "go_home") return false
-            val root = service.rootInActiveWindow ?: return false
-            val activePackage = root.packageName?.toString()
-            val texts = ArrayList<CharSequence?>()
-            val queue = ArrayDeque<AccessibilityNodeInfo>()
-            queue.add(root)
-            var visited = 0
-            var chars = 0
-            var complete = true
+            val inspection = service.inspectActiveScreen() ?: return false
             try {
-                while (queue.isNotEmpty() && visited < MAX_NODES && chars < MAX_TEXT_LENGTH) {
-                    val node = queue.removeFirst()
-                    visited++
-                    try {
-                        if (node.isVisibleToUser && !node.isPassword) {
-                            node.text?.toString()?.let { texts.add(it); chars += it.length }
-                            node.contentDescription?.toString()?.let { texts.add(it); chars += it.length }
-                        }
-                        for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
-                    } finally {
-                        node.recycle()
-                    }
+                val decision = FinancialAppGuard.inspect(
+                    inspection.packageName, inspection.visibleTexts, inspection.complete
+                )
+                if (decision.blocked) return false
+                return when (action) {
+                    "go_back" -> service.performGlobalAction(GLOBAL_ACTION_BACK)
+                    "go_home" -> service.performGlobalAction(GLOBAL_ACTION_HOME)
+                    else -> false
                 }
-                complete = queue.isEmpty() && visited in 1 until MAX_NODES && chars < MAX_TEXT_LENGTH
-            } catch (_: Exception) {
-                complete = false
             } finally {
-                while (queue.isNotEmpty()) queue.removeFirst().recycle()
-            }
-            if (FinancialAppGuard.inspect(activePackage, texts, complete).blocked) return false
-            return when (action) {
-                "go_back" -> service.performGlobalAction(GLOBAL_ACTION_BACK)
-                "go_home" -> service.performGlobalAction(GLOBAL_ACTION_HOME)
-                else -> false
+                inspection.recycle()
             }
         }
     }
