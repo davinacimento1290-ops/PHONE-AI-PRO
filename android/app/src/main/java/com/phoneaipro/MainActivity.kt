@@ -2,6 +2,8 @@ package com.phoneaipro
 
 import android.content.Context
 import android.content.Intent
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -277,6 +279,7 @@ private fun PhoneAIChat(store: ChatStore) {
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(message.content, style = MaterialTheme.typography.bodyLarge)
+                                if (!fromUser) SpeakResponseButton(message.content)
                             }
                         }
                     }
@@ -291,6 +294,7 @@ private fun PhoneAIChat(store: ChatStore) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    VoiceInputButton(onResult = { spoken -> input = (input + " " + spoken).trim() })
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it; error = null },
