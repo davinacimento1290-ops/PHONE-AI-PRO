@@ -26,7 +26,7 @@
 - [ ] Paginação e pesquisa do histórico.
 
 ## Fase 3 — Voz e memória\n- [x] Entrada por voz com permissão explícita do microfone.\n- [x] Leitura de respostas com TextToSpeech local.\n- [ ] Memória persistente com consentimento, visualização, edição e exclusão; permanece pendente até integração completa com o chat.\n\n## Fase 4 — Agente Phone Use
-- [ ] Loop de agente com ferramentas estruturadas e limite de passos.
+- [ ] Planejamento multi-etapas pela IA com ferramentas estruturadas e limite de passos.\n- [x] Interpretador local inicial para comandos explícitos de abrir app e ir à tela inicial (não é planejamento por IA).\n- [x] Catálogo de apps lançáveis com filtro inicial de pacotes financeiros.
 - [ ] Leitura de árvore de acessibilidade para tarefas permitidas.
 - [ ] Captura de tela com consentimento explícito e bloqueio financeiro antes da captura.
 - [ ] Verificação da tela e do alvo imediatamente antes de cada ação.
