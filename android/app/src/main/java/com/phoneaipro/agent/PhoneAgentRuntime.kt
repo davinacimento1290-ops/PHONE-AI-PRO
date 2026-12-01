@@ -74,15 +74,34 @@ class FloatingAssistantStopPort(context: Context) : AgentStopPort {
 }
 
 class AndroidAgentUiSettlerPort(
-    private val settleDelayMs: Long = DEFAULT_SETTLE_DELAY_MS
+    private val quietWindowMs: Long = DEFAULT_QUIET_WINDOW_MS,
+    private val maxWaitMs: Long = MAX_WAIT_MS
 ) : AgentUiSettlerPort {
-    init { require(settleDelayMs in 250L..5000L) }
+    init {
+        require(quietWindowMs in 150L..1500L)
+        require(maxWaitMs in quietWindowMs..5000L)
+    }
+
     override suspend fun awaitSettled() {
-        delay(settleDelayMs)
+        var lastRevision = PhoneUseAccessibilityService.currentScreenRevision()
+        var lastChangeAt = System.nanoTime() / 1_000_000L
+        val deadline = lastChangeAt + maxWaitMs
+        while (true) {
+            delay(POLL_INTERVAL_MS)
+            val now = System.nanoTime() / 1_000_000L
+            val revision = PhoneUseAccessibilityService.currentScreenRevision()
+            if (revision != lastRevision) {
+                lastRevision = revision
+                lastChangeAt = now
+            }
+            if (now - lastChangeAt >= quietWindowMs || now >= deadline) return
+        }
     }
 
     companion object {
-        const val DEFAULT_SETTLE_DELAY_MS = 900L
+        const val DEFAULT_QUIET_WINDOW_MS = 350L
+        const val MAX_WAIT_MS = 2800L
+        const val POLL_INTERVAL_MS = 100L
     }
 }
 
@@ -98,7 +117,9 @@ object PhoneAgentRuntime {
         val modules = listOf(
             AppLaunchAgentModule(context),
             NavigationAgentModule(context),
-            ScreenInteractionAgentModule(context)
+            TapAgentModule(context),
+            SearchInputAgentModule(context),
+            ScrollAgentModule(context)
         )
         return AgentLoopCore(
             planner = RepositoryAgentPlannerPort(repository, provider, apiBaseUrl),
