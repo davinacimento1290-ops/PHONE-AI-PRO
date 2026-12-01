@@ -25,6 +25,20 @@ class MessageRequest(BaseModel):
 class MessageResponse(BaseModel):
     reply: str
 
+class AgentPlanStep(BaseModel):
+    action: Literal["open_app", "go_home", "go_back"]
+    reason: str = Field(max_length=120)
+    app_name: str | None = Field(default=None, max_length=80)
+
+
+class AgentPlanRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    provider: Literal["gemini", "openrouter"] = "gemini"
+
+
+class AgentPlanResponse(BaseModel):
+    steps: list[AgentPlanStep] = Field(max_length=5)
+
 
 @app.get("/health")
 async def health():
