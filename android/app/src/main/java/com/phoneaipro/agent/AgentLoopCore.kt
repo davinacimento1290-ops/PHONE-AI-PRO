@@ -169,11 +169,35 @@ class AgentLoopCore(
                     error.message ?: "Falha ao executar a ação."
                 )
             }
+            val before = screen.fingerprint.takeIf { hasScreen && it.isNotBlank() }
             if (!execution.succeeded) {
-                return result(AgentRunStatus.FAILED, records, execution.message)
+                // Never replay a failed physical action blindly: observe the device again and let
+                // the planner decide from the new state.
+                try {
+                    settler.awaitSettled()
+                } catch (error: Exception) {
+                    return result(AgentRunStatus.FAILED, records,
+                        error.message ?: "Falha ao aguardar a interface após uma ação recusada.")
+                }
+                val recoveredScreen = try {
+                    screens.readFreshScreen()
+                } catch (error: Exception) {
+                    return result(AgentRunStatus.FAILED, records,
+                        error.message ?: "Não foi possível verificar a tela após a falha.")
+                }
+                if (!recoveredScreen.allowed) {
+                    records += record(records.size + 1, action, safeResult(action, execution.message), before, null)
+                    return result(AgentRunStatus.BLOCKED, records,
+                        recoveredScreen.reason ?: "A tela após a falha não pôde ser verificada.")
+                }
+                records += record(records.size + 1, action, safeResult(action, execution.message), before,
+                    recoveredScreen.fingerprint.takeIf { it.isNotBlank() })
+                completed += "A tentativa de ${action.action} não foi concluída; a tela foi relida antes de decidir o próximo passo."
+                screen = recoveredScreen
+                hasScreen = true
+                continue
             }
 
-            val before = screen.fingerprint.takeIf { hasScreen && it.isNotBlank() }
             if (execution.terminal) {
                 records += record(records.size + 1, action, safeResult(action, execution.message), before, null)
                 return result(AgentRunStatus.COMPLETED, records, safeResult(action, execution.message))
