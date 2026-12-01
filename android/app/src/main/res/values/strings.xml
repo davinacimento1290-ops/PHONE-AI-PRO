@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">Monitora localmente a tela para bloquear aplicativos e conteúdos financeiros. Não envia textos ou imagens de tela ao servidor.</string>
+    <string name="accessibility_service_description">Verifica localmente se a tela é segura. Permite somente Voltar e Início após verificação completa. Não toca em botões, não digita e não envia conteúdo da tela ao servidor.</string>
 </resources>
