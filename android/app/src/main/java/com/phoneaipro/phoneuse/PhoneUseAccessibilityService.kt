@@ -97,6 +97,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         val lines = ArrayList<String>()
         var chars = 0
         var index = 0
+        var truncatedLines = false
         var complete = false
         queue.add(root)
 
@@ -131,22 +132,26 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                         chars += it.length
                     }
 
-                    if (label.isNotBlank() && lines.size < MAX_SCREEN_LINES) {
-                        index++
-                        val flags = buildList {
-                            if (node.isClickable) add("clickable")
-                            if (editable) add("editable")
-                            if (node.isScrollable) add("scrollable")
-                        }.joinToString(" ")
-                        lines.add("[$index] " + label.take(180) + if (flags.isBlank()) "" else " ($flags)")
-                        chars += label.length
+                    if (label.isNotBlank()) {
+                        if (lines.size < MAX_SCREEN_LINES) {
+                            index++
+                            val flags = buildList {
+                                if (node.isClickable) add("clickable")
+                                if (editable) add("editable")
+                                if (node.isScrollable) add("scrollable")
+                            }.joinToString(" ")
+                            lines.add("[$index] " + label.take(180) + if (flags.isBlank()) "" else " ($flags)")
+                            chars += label.length
+                        } else {
+                            truncatedLines = true
+                        }
                     }
                 }
                 for (childIndex in 0 until node.childCount) {
                     node.getChild(childIndex)?.let(queue::addLast)
                 }
             }
-            complete = queue.isEmpty() && nodes.isNotEmpty() && chars < MAX_TEXT_LENGTH
+            complete = queue.isEmpty() && nodes.isNotEmpty() && chars < MAX_TEXT_LENGTH && !truncatedLines
             while (queue.isNotEmpty()) nodes.add(queue.removeFirst())
             return Inspection(packageName, nodes, visibleTexts, lines, complete)
         } catch (_: Exception) {
@@ -181,7 +186,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (node.isClickable) return true
         var parent = node.parent ?: return false
         repeat(MAX_PARENT_DEPTH) {
-            if (parent.isClickable) {
+            if (parent.isVisibleToUser && parent.isClickable) {
                 parent.recycle()
                 return true
             }
