@@ -1,0 +1,295 @@
+package com.phoneaipro.agent
+
+import com.phoneaipro.AgentAction
+
+enum class AgentRunStatus {
+    COMPLETED,
+    CANCELLED,
+    BLOCKED,
+    FAILED,
+    STEP_LIMIT_REACHED,
+    LOOP_DETECTED
+}
+
+data class AgentScreen(
+    val allowed: Boolean,
+    val content: String = "",
+    val fingerprint: String = "",
+    val reason: String? = null
+)
+
+data class AgentActionResult(
+    val succeeded: Boolean,
+    val message: String,
+    val terminal: Boolean = false
+)
+
+data class AgentStepRecord(
+    val number: Int,
+    val action: String,
+    val reason: String,
+    val result: String,
+    val screenBefore: String?,
+    val screenAfter: String?
+)
+
+data class AgentRunRequest(
+    val goal: String,
+    val maxActions: Int = DEFAULT_MAX_ACTIONS
+) {
+    companion object {
+        const val DEFAULT_MAX_ACTIONS = 15
+        const val ABSOLUTE_MAX_ACTIONS = 15
+    }
+}
+
+data class AgentRunResult(
+    val status: AgentRunStatus,
+    val steps: List<AgentStepRecord>,
+    val message: String
+)
+
+interface AgentPlannerPort {
+    suspend fun nextAction(
+        goal: String,
+        screenContext: String,
+        completedSteps: List<String>,
+        continuation: Boolean
+    ): AgentAction?
+}
+
+interface AgentScreenPort {
+    /** Must return only a fresh, locally verified, privacy-filtered screen observation. */
+    suspend fun readFreshScreen(): AgentScreen
+}
+
+interface AgentExecutorPort {
+    suspend fun execute(action: AgentAction, stepNumber: Int, maxActions: Int): AgentActionResult
+}
+
+interface AgentApprovalPort {
+    /** Approval is required for every action. */
+    suspend fun approve(action: AgentAction, stepNumber: Int): Boolean
+}
+
+interface AgentStopPort {
+    fun isStopRequested(): Boolean
+}
+
+interface AgentUiSettlerPort {
+    /** Waits for the UI to settle before the next screen read. */
+    suspend fun awaitSettled()
+}
+
+/**
+ * Platform-independent orchestration. Android access, approvals, screen reading and persistence
+ * are injected through ports so this core can be tested without a phone or OpenPhoneUse.
+ */
+class AgentLoopCore(
+    private val planner: AgentPlannerPort,
+    private val screens: AgentScreenPort,
+    private val executor: AgentExecutorPort,
+    private val approvals: AgentApprovalPort,
+    private val stop: AgentStopPort,
+    private val settler: AgentUiSettlerPort,
+    private val maxRepeatedScreens: Int = 3
+) {
+    suspend fun run(request: AgentRunRequest): AgentRunResult {
+        val goal = request.goal.trim()
+        if (goal.isEmpty()) return result(AgentRunStatus.FAILED, emptyList(), "O objetivo está vazio.")
+        if (request.maxActions !in 1..AgentRunRequest.ABSOLUTE_MAX_ACTIONS) {
+            return result(
+                AgentRunStatus.FAILED, emptyList(),
+                "O limite de ações deve estar entre 1 e ${AgentRunRequest.ABSOLUTE_MAX_ACTIONS}."
+            )
+        }
+
+        val records = mutableListOf<AgentStepRecord>()
+        val completed = mutableListOf<String>()
+        var screen = AgentScreen(allowed = true)
+        var hasScreen = false
+        var repeatedScreenCount = 0
+        var previousFingerprint: String? = null
+
+        while (records.size < request.maxActions) {
+            if (stop.isStopRequested()) {
+                return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
+            }
+            if (hasScreen && !screen.allowed) {
+                return result(
+                    AgentRunStatus.BLOCKED, records,
+                    screen.reason ?: "A tela não pôde ser verificada com segurança."
+                )
+            }
+
+            val action = try {
+                planner.nextAction(
+                    goal = goal,
+                    screenContext = if (hasScreen) screen.content else "",
+                    completedSteps = completed.toList(),
+                    continuation = hasScreen
+                )
+            } catch (error: Exception) {
+                return result(
+                    AgentRunStatus.FAILED, records,
+                    error.message ?: "O planejador falhou."
+                )
+            } ?: return result(AgentRunStatus.COMPLETED, records, "O planejador concluiu a tarefa.")
+
+            val validationError = validate(action)
+            if (validationError != null) {
+                return result(AgentRunStatus.BLOCKED, records, validationError)
+            }
+
+            if (stop.isStopRequested()) {
+                return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
+            }
+            val approved = try {
+                approvals.approve(action, records.size + 1)
+            } catch (error: Exception) {
+                return result(
+                    AgentRunStatus.FAILED, records,
+                    error.message ?: "Não foi possível solicitar aprovação."
+                )
+            }
+            if (!approved) {
+                return result(AgentRunStatus.CANCELLED, records, "A ação não foi aprovada.")
+            }
+
+            if (stop.isStopRequested()) {
+                return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
+            }
+            val execution = try {
+                executor.execute(action, records.size + 1, request.maxActions)
+            } catch (error: Exception) {
+                return result(
+                    AgentRunStatus.FAILED, records,
+                    error.message ?: "Falha ao executar a ação."
+                )
+            }
+            if (!execution.succeeded) {
+                return result(AgentRunStatus.FAILED, records, execution.message)
+            }
+
+            val before = screen.fingerprint.takeIf { hasScreen && it.isNotBlank() }
+            if (execution.terminal) {
+                records += record(records.size + 1, action, execution.message, before, null)
+                return result(AgentRunStatus.COMPLETED, records, execution.message)
+            }
+
+            try {
+                settler.awaitSettled()
+            } catch (error: Exception) {
+                return result(
+                    AgentRunStatus.FAILED, records,
+                    error.message ?: "Falha aguardando a tela estabilizar."
+                )
+            }
+            if (stop.isStopRequested()) {
+                records += record(records.size + 1, action, execution.message, before, null)
+                return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
+            }
+
+            screen = try {
+                screens.readFreshScreen()
+            } catch (error: Exception) {
+                return result(
+                    AgentRunStatus.FAILED, records,
+                    error.message ?: "Não foi possível reler a tela após a ação."
+                )
+            }
+            if (!screen.allowed) {
+                records += record(records.size + 1, action, execution.message, before, null)
+                return result(
+                    AgentRunStatus.BLOCKED, records,
+                    screen.reason ?: "A próxima tela não pôde ser verificada."
+                )
+            }
+
+            records += record(
+                records.size + 1, action, execution.message, before,
+                screen.fingerprint.takeIf { it.isNotBlank() }
+            )
+            // Never store text entered into fields in the journal.
+            completed += safeStepSummary(action, execution.message)
+            hasScreen = true
+
+            val fingerprint = screen.fingerprint
+            if (fingerprint.isNotBlank() && fingerprint == previousFingerprint) {
+                repeatedScreenCount++
+            } else {
+                repeatedScreenCount = 0
+            }
+            previousFingerprint = fingerprint.takeIf { it.isNotBlank() }
+            if (repeatedScreenCount >= maxRepeatedScreens - 1) {
+                return result(
+                    AgentRunStatus.LOOP_DETECTED, records,
+                    "A tela permaneceu igual após várias ações. A execução foi interrompida para evitar um loop."
+                )
+            }
+        }
+
+        return result(
+            AgentRunStatus.STEP_LIMIT_REACHED, records,
+            "A tarefa atingiu o limite de ${request.maxActions} ações."
+        )
+    }
+
+    private fun validate(action: AgentAction): String? {
+        if (action.action !in ALLOWED_ACTIONS) return "Ação não permitida: ${action.action}."
+        if (action.reason.length > 120) return "A justificativa da ação excedeu o limite."
+        return when (action.action) {
+            "open_app" -> if (action.appName.isNullOrBlank() || action.appName.length > 80)
+                "Nome de aplicativo inválido." else null
+            "tap" -> if (action.target.isNullOrBlank() || action.target.length > 120)
+                "Alvo de toque inválido." else null
+            "type_text" -> when {
+                action.target.isNullOrBlank() || action.target.length > 120 -> "Campo de texto inválido."
+                action.text.isNullOrBlank() || action.text.length > 200 -> "Texto de entrada inválido."
+                action.text.contains('\n') || action.text.contains('\r') -> "Texto de entrada inválido."
+                else -> null
+            }
+            "scroll" -> if (action.direction !in setOf("up", "down")) "Direção de rolagem inválida." else null
+            "go_back", "go_home" -> null
+            else -> "Ação não permitida."
+        }
+    }
+
+    private fun safeStepSummary(action: AgentAction, result: String): String {
+        val target = action.target?.take(80)
+        val label = when (action.action) {
+            "type_text" -> "Preencheu um campo permitido" // Deliberately omit the entered value.
+            "tap" -> "Tocou em ${target.orEmpty()}"
+            "scroll" -> "Rolou ${action.direction.orEmpty()}"
+            "open_app" -> "Abriu ${action.appName.orEmpty()}"
+            "go_back" -> "Voltou uma tela"
+            "go_home" -> "Foi para a tela inicial"
+            else -> "Executou uma ação"
+        }
+        return "$label: ${result.take(180)}"
+    }
+
+    private fun record(
+        number: Int,
+        action: AgentAction,
+        result: String,
+        before: String?,
+        after: String?
+    ) = AgentStepRecord(
+        number = number,
+        action = action.action,
+        reason = action.reason.take(120),
+        result = result.take(300),
+        screenBefore = before,
+        screenAfter = after
+    )
+
+    private fun result(status: AgentRunStatus, records: List<AgentStepRecord>, message: String) =
+        AgentRunResult(status, records.toList(), message)
+
+    companion object {
+        private val ALLOWED_ACTIONS = setOf(
+            "open_app", "go_home", "go_back", "tap", "type_text", "scroll"
+        )
+    }
+}
