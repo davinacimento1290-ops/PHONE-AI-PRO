@@ -87,6 +87,32 @@ class PhoneTaskEngine(private val context: Context) {
                 val direction = action.direction ?: return "ERRO: Direção de rolagem ausente."
                 PhoneUseAccessibilityService.performSafeScroll(direction, action.target)
             }
+            "swipe" -> PhoneUseAccessibilityService.performSafeSwipe(
+                action.x1 ?: return "ERRO: Coordenada inicial ausente.",
+                action.y1 ?: return "ERRO: Coordenada inicial ausente.",
+                action.x2 ?: return "ERRO: Coordenada final ausente.",
+                action.y2 ?: return "ERRO: Coordenada final ausente.",
+                action.durationMs
+            )
+            "pinch" -> PhoneUseAccessibilityService.performSafePinch(
+                action.centerX ?: return "ERRO: Centro do zoom ausente.",
+                action.centerY ?: return "ERRO: Centro do zoom ausente.",
+                action.zoomIn ?: return "ERRO: Direção do zoom ausente.",
+                action.durationMs
+            )
+            "rotate" -> PhoneUseAccessibilityService.performSafeRotate(
+                action.centerX ?: return "ERRO: Centro da rotação ausente.",
+                action.centerY ?: return "ERRO: Centro da rotação ausente.",
+                action.degrees ?: return "ERRO: Ângulo ausente.",
+                action.durationMs
+            )
+            "two_finger_swipe" -> PhoneUseAccessibilityService.performSafeTwoFingerSwipe(
+                action.x1 ?: return "ERRO: Coordenada inicial ausente.",
+                action.y1 ?: return "ERRO: Coordenada inicial ausente.",
+                action.x2 ?: return "ERRO: Coordenada final ausente.",
+                action.y2 ?: return "ERRO: Coordenada final ausente.",
+                action.durationMs
+            )
             else -> "ERRO: Ação não permitida pelo PHONE AI PRO."
         }
     }
