@@ -71,8 +71,12 @@ class PhoneTaskEngine(private val context: Context) {
                 }
             }
             "tap" -> {
-                val target = action.target ?: return "ERRO: O plano não informou qual controle tocar."
-                PhoneUseAccessibilityService.performSafeTap(target)
+                val index = action.elementIndex
+                if (index != null) PhoneUseAccessibilityService.performSafeTapByIndex(index)
+                else {
+                    val target = action.target ?: return "ERRO: O plano não informou qual controle tocar."
+                    PhoneUseAccessibilityService.performSafeTap(target)
+                }
             }
             "type_text" -> {
                 val target = action.target ?: return "ERRO: O plano não informou o campo de busca."
