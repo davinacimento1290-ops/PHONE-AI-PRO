@@ -25,12 +25,32 @@ def test_planner_rejects_open_app_without_name():
         _extract_json('{"steps":[{"action":"open_app","reason":"Abrir aplicativo"}]}')
 
 
-def test_planner_limits_plan_to_five_steps():
+def test_planner_accepts_screen_tap_with_visible_target():
+    plan = _extract_json('{"steps":[{"action":"tap","target":"Pesquisar","reason":"Abrir busca"}]}')
+    assert plan["steps"][0]["target"] == "Pesquisar"
+
+
+def test_planner_accepts_search_text_without_submit():
+    plan = _extract_json('{"steps":[{"action":"type_text","target":"Buscar","text":"gatos","reason":"Pesquisar"}]}')
+    assert plan["steps"][0]["text"] == "gatos"
+
+
+def test_planner_rejects_text_without_search_target():
+    with pytest.raises(ValueError):
+        _extract_json('{"steps":[{"action":"type_text","text":"conteúdo","reason":"Preencher"}]}')
+
+
+def test_planner_rejects_invalid_scroll_direction():
+    with pytest.raises(ValueError):
+        _extract_json('{"steps":[{"action":"scroll","direction":"sideways","reason":"Rolar"}]}')
+
+
+def test_planner_requires_one_action_per_call():
     raw = '{"steps":[' + ",".join(
-        '{"action":"go_back","reason":"Voltar"}' for _ in range(7)
+        '{"action":"go_back","reason":"Voltar"}' for _ in range(2)
     ) + ']}'
-    plan = _extract_json(raw)
-    assert len(plan["steps"]) == 5
+    with pytest.raises(ValueError):
+        _extract_json(raw)
 
 
 def test_agent_plan_endpoint_returns_validated_plan():
@@ -43,7 +63,7 @@ def test_agent_plan_endpoint_returns_validated_plan():
         )
     assert response.status_code == 200
     assert response.json() == expected
-    planner.assert_awaited_once_with("Abra o YouTube", "openrouter")
+    planner.assert_awaited_once_with("Abra o YouTube", "openrouter", "", [], False)
 
 
 def test_agent_plan_endpoint_returns_empty_plan_when_request_is_unsupported():
