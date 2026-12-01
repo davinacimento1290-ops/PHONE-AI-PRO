@@ -243,6 +243,9 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (target.isBlank() || target.length > MAX_TARGET_LENGTH || value.isBlank() ||
             value.length > MAX_TYPED_LENGTH || value.contains('\n') || value.contains('\r')
         ) return "ERRO: Campo ou texto inválido."
+        if (RESTRICTED_SEARCH_WORDS.containsMatchIn(value)) {
+            return "ERRO: Esse tipo de pesquisa não pode ser automatizado pelo PHONE AI PRO."
+        }
         if (BLOCKED_TAP_WORDS.containsMatchIn(target) || !SEARCH_FIELD_WORDS.containsMatchIn(target)) {
             return "ERRO: Só é permitido preencher campos identificados como busca ou endereço."
         }
@@ -319,10 +322,13 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         private const val MAX_TYPED_LENGTH = 200
 
         private val BLOCKED_TAP_WORDS = Regex(
-            "(?i)\\b(send|enviar|submit|publicar|postar|pagar|pay|pix|comprar|buy|purchase|excluir|delete|apagar|remover|confirmar|confirm|aceitar|allow|permiss[aã]o|permission|senha|password|security|seguran[cç]a|privacy|privacidade|transferir|transfer[eê]ncia|login|logout|sair da conta)\\b"
+            "(?i)\\b(send|enviar|share|compartilhar|submit|publicar|postar|pagar|pay|pix|comprar|buy|purchase|cart|carrinho|checkout|order|pedido|subscribe|assinar|finalizar|excluir|delete|apagar|remover|confirmar|confirm|aceitar|allow|permiss[aã]o|permission|senha|password|security|seguran[cç]a|privacy|privacidade|transferir|transfer[eê]ncia|login|logout|sair da conta)\\b"
         )
         private val SEARCH_FIELD_WORDS = Regex(
             "(?i)\\b(buscar|pesquisar|procurar|search|url|endere[cç]o|address|site)\\b"
+        )
+        private val RESTRICTED_SEARCH_WORDS = Regex(
+            "(?i)\\b(casino|betting|gambling|poker|sportsbook|apostas?|cassino|vape|nicotine|porn|adult|xxx|firearm|weapon|gun|knife|sword|arma|pistola|rifle|fuzil|municao|munição|cocaine|cannabis|marijuana|maconha|thc)\\b"
         )
 
         @Volatile private var lastAnnouncement: String? = null
