@@ -56,35 +56,86 @@ class AssistantRepository {
         }
     }
 
-    suspend fun planTask(message: String, provider: String, apiBaseUrl: String): List<AgentAction> =
-        withContext(Dispatchers.IO) {
-            val base = apiBaseUrl.trim().trimEnd('/')
-            require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) {
-                "Configure uma URL HTTPS válida da API nas configurações."
+    suspend fun planTask(
+        message: String,
+        provider: String,
+        apiBaseUrl: String,
+        screenContext: String = "",
+        completedSteps: List<String> = emptyList(),
+        continuation: Boolean = false
+    ): List<AgentAction> = withContext(Dispatchers.IO) {
+        val base = apiBaseUrl.trim().trimEnd('/')
+        require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) {
+            "Configure uma URL HTTPS válida da API nas configurações."
+        }
+        require(provider == "gemini" || provider == "openrouter") {
+            "Provedor de IA inválido."
+        }
+        val completedJson = JSONArray()
+        completedSteps.takeLast(15).forEach { completedJson.put(it.take(300)) }
+        val json = JSONObject()
+            .put("message", message.take(4000))
+            .put("provider", provider)
+            .put("screen_context", screenContext.take(10000))
+            .put("completed_steps", completedJson)
+            .put("continuation", continuation)
+            .toString()
+        val request = Request.Builder().url("$base/v1/agent/plan")
+            .post(json.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val detail = runCatching { JSONObject(raw).optString("detail") }.getOrNull()
+                throw IllegalStateException(
+                    detail?.takeIf { it.isNotBlank() }
+                        ?: "Falha ao planejar tarefa (" + response.code + ")."
+                )
             }
-            require(provider == "gemini" || provider == "openrouter") { "Provedor de IA inválido." }
-            val json = JSONObject().put("message", message.take(4000)).put("provider", provider).toString()
-            val request = Request.Builder().url("$base/v1/agent/plan")
-                .post(json.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
-            client.newCall(request).execute().use { response ->
-                val raw = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    val detail = runCatching { JSONObject(raw).optString("detail") }.getOrNull()
-                    throw IllegalStateException(detail?.takeIf { it.isNotBlank() } ?: "Falha ao planejar tarefa (" + response.code + ").")
+            val steps = JSONObject(raw).optJSONArray("steps") ?: JSONArray()
+            require(steps.length() <= 1) {
+                "O planejador retornou mais de uma ação; por segurança, nenhuma foi executada."
+            }
+            (0 until steps.length()).map { index ->
+                val item = steps.getJSONObject(index)
+                val action = item.optString("action")
+                require(action in setOf("open_app", "go_home", "go_back", "tap", "type_text", "scroll")) {
+                    "O plano contém uma ação não permitida."
                 }
-                val steps = JSONObject(raw).optJSONArray("steps") ?: JSONArray()
-                require(steps.length() in 1..5) { "A IA não encontrou uma sequência segura de ações para esse pedido." }
-                (0 until steps.length()).map { index ->
-                    val item = steps.getJSONObject(index)
-                    val action = item.optString("action")
-                    require(action in setOf("open_app", "go_home", "go_back")) { "O plano contém uma ação não permitida." }
-                    val appName = item.optString("app_name").takeIf { it.isNotBlank() }
-                    require(action != "open_app" || appName != null) { "O plano não informou qual aplicativo abrir." }
-                    AgentAction(action, appName, item.optString("reason").take(120))
+                val appName = item.optString("app_name").takeIf { it.isNotBlank() }
+                val target = item.optString("target").takeIf { it.isNotBlank() }
+                val text = item.optString("text").takeIf { it.isNotBlank() }
+                val direction = item.optString("direction").takeIf { it.isNotBlank() }
+                require(action != "open_app" || appName != null) {
+                    "O plano não informou qual aplicativo abrir."
                 }
+                require(action != "tap" || target != null) {
+                    "O plano não identificou o controle visível."
+                }
+                require(action != "type_text" || (target != null && text != null && text.length <= 200)) {
+                    "O plano não identificou um campo de busca e texto curto."
+                }
+                require(action != "scroll" || direction in setOf("up", "down")) {
+                    "O plano informou uma direção de rolagem inválida."
+                }
+                AgentAction(
+                    action = action,
+                    appName = appName,
+                    reason = item.optString("reason").take(120),
+                    target = target,
+                    text = text,
+                    direction = direction
+                )
             }
         }
+    }
 
 }
 
-data class AgentAction(val action: String, val appName: String?, val reason: String)
+data class AgentAction(
+    val action: String,
+    val appName: String?,
+    val reason: String,
+    val target: String? = null,
+    val text: String? = null,
+    val direction: String? = null
+)
