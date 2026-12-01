@@ -15,6 +15,7 @@ import java.lang.ref.WeakReference
 import java.text.Normalizer
 import java.util.ArrayDeque
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 data class SafeScreenSnapshot(
     val allowed: Boolean,
@@ -40,6 +41,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        screenRevision.incrementAndGet()
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
         ) return
@@ -249,6 +251,52 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Resolve the numbered element from a fresh tree; indices are never reused across screens. */
+    private fun safeTapByIndex(index: Int): String {
+        if (index !in 1..MAX_SCREEN_ELEMENTS) return "ERRO: Número de elemento inválido."
+        val metrics = resources.displayMetrics
+        val snapshot = runCatching {
+            AccessibilityTreeReader(this).snapshot(
+                metrics.widthPixels, metrics.heightPixels, metrics.density,
+                SystemClock.uptimeMillis() + SCREEN_READ_BUDGET_MS,
+                AccessibilityTreeReader.MAX_NODES
+            )
+        }.getOrNull() ?: return "ERRO: Não foi possível reconstruir a tela."
+        if (snapshot.truncated || snapshot.ownAppInFront || snapshot.activeIsSystem ||
+            snapshot.packageName.isNullOrBlank()
+        ) return "ERRO: A tela mudou ou está incompleta; atualize os elementos antes de tocar."
+        val visibleTexts = ArrayList<CharSequence?>()
+        fun collect(node: UiNode) {
+            if (!node.visibleToUser || node.covered || node.password) return
+            if (!node.editable) node.text?.let(visibleTexts::add)
+            node.contentDescription?.let(visibleTexts::add)
+            node.hint?.let(visibleTexts::add)
+            node.children.forEach(::collect)
+        }
+        snapshot.roots.forEach(::collect)
+        val decision = FinancialAppGuard.inspect(snapshot.packageName, visibleTexts, complete = true)
+        if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
+        val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
+        val modelNode = compressed.elements[index]
+            ?: return "ERRO: O elemento [$index] não existe mais. Leia a tela novamente."
+        val label = compressed.fullLabels[index].orEmpty()
+        if (label.isBlank() || BLOCKED_TAP_WORDS.containsMatchIn(label) ||
+            !modelNode.isActionable || modelNode.password || modelNode.covered
+        ) return "ERRO: O elemento [$index] não é uma ação segura."
+        val live = AccessibilityTreeReader(this).resolve(modelNode)
+            ?: return "ERRO: O elemento [$index] mudou de posição; toque cancelado."
+        try {
+            if (!live.isVisibleToUser || live.isPassword ||
+                labels(live).any { BLOCKED_TAP_WORDS.containsMatchIn(it) } ||
+                !hasClickableAncestor(live)
+            ) return "ERRO: O controle atual não corresponde a uma ação permitida."
+            return if (clickNodeOrParent(live)) "OK: Toque realizado no elemento [$index]."
+            else "ERRO: O Android recusou o toque no elemento [$index]."
+        } finally {
+            runCatching { live.recycle() }
+        }
+    }
+
     private fun safeType(target: String, value: String): String {
         if (target.isBlank() || target.length > MAX_TARGET_LENGTH || value.isBlank() ||
             value.length > MAX_TYPED_LENGTH || value.contains('\n') || value.contains('\r')
@@ -343,6 +391,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             "(?i)\\b(casino|betting|gambling|poker|sportsbook|apostas?|cassino|vape|nicotine|porn|adult|xxx|firearm|weapon|gun|knife|sword|arma|pistola|rifle|fuzil|municao|munição|cocaine|cannabis|marijuana|maconha|thc)\\b"
         )
 
+        private val screenRevision = AtomicLong(0L)
         @Volatile private var lastAnnouncement: String? = null
         @Volatile private var activeService: WeakReference<PhoneUseAccessibilityService>? = null
 
@@ -397,6 +446,11 @@ class PhoneUseAccessibilityService : AccessibilityService() {
 
         fun performSafeTap(target: String): String =
             activeService?.get()?.safeTap(target) ?: "ERRO: Serviço de acessibilidade indisponível."
+
+        fun performSafeTapByIndex(index: Int): String =
+            activeService?.get()?.safeTapByIndex(index) ?: "ERRO: Serviço de acessibilidade indisponível."
+
+        fun currentScreenRevision(): Long = screenRevision.get()
 
         fun performSafeText(target: String, value: String): String =
             activeService?.get()?.safeType(target, value) ?: "ERRO: Serviço de acessibilidade indisponível."
