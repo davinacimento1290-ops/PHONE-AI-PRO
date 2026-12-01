@@ -26,11 +26,11 @@ class AgentLoopCoreTest {
             if (observations.isEmpty()) AgentScreen(false, reason = "Sem tela") else observations.removeAt(0)
     }
 
-    private class FakeExecutor(private val succeed: Boolean = true) : AgentExecutorPort {
+    private class FakeExecutor(private val succeed: Boolean = true, private val message: String = "OK") : AgentExecutorPort {
         var calls = 0
         override suspend fun execute(action: AgentAction, stepNumber: Int, maxActions: Int): AgentActionResult {
             calls++
-            return AgentActionResult(succeed, if (succeed) "OK" else "ERRO")
+            return AgentActionResult(succeed, if (succeed) message else "ERRO")
         }
     }
 
@@ -131,7 +131,7 @@ class AgentLoopCoreTest {
         ))
         val loop = AgentLoopCore(
             planner, FakeScreens(mutableListOf(AgentScreen(true, "Resultados", "results"))),
-            FakeExecutor(), FakeApproval(), FakeStop(), FakeSettler()
+            FakeExecutor(message = "Campo preenchido: texto particular"), FakeApproval(), FakeStop(), FakeSettler()
         )
 
         val result = loop.run(AgentRunRequest("Pesquisar"))
