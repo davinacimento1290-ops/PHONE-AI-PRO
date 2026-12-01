@@ -81,5 +81,7 @@ object AgentActionPolicy {
     const val MAX_APP_NAME_LENGTH = 80
     const val MAX_TARGET_LENGTH = 120
     const val MAX_TYPED_LENGTH = 200
-    private const val MIN_GESTURE_MS = 120L\n    private const val MAX_GESTURE_MS = 1800L\n    private val SCROLL_DIRECTIONS = setOf("up", "down")
+    private const val MIN_GESTURE_MS = 120L
+    private const val MAX_GESTURE_MS = 1800L
+    private val SCROLL_DIRECTIONS = setOf("up", "down")
 }
