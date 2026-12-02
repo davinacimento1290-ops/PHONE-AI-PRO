@@ -383,7 +383,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val inspection = inspectActiveScreen() ?: return null
         try {
-            if (!inspection.complete || inspection.packageName == packageName) return null
+            if (!inspection.complete) return null
             val decision = FinancialAppGuard.inspect(
                 inspection.packageName, inspection.visibleTexts, inspectionComplete = true
             )
@@ -400,7 +400,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 AccessibilityTreeReader.MAX_NODES
             )
         }.getOrNull() ?: return null
-        if (snapshot.truncated || snapshot.ownAppInFront || snapshot.activeIsSystem ||
+        if (snapshot.truncated || snapshot.activeIsSystem ||
             snapshot.packageName.isNullOrBlank()
         ) return null
 
