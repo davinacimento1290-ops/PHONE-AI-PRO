@@ -69,9 +69,11 @@ interface AgentExecutorPort {
     suspend fun execute(action: AgentAction, stepNumber: Int, maxActions: Int): AgentActionResult
 }
 
+enum class AgentApprovalDecision { APPROVE, REPLAN, STOP }
+
 interface AgentApprovalPort {
-    /** One user approval authorizes this task's allow-listed, policy-checked actions. */
-    suspend fun approve(action: AgentAction, stepNumber: Int): Boolean
+    /** User can approve this action, ask the planner to choose another step, or stop. */
+    suspend fun approve(action: AgentAction, stepNumber: Int): AgentApprovalDecision
 }
 
 interface AgentStopPort {
@@ -116,8 +118,14 @@ class AgentLoopCore(
         var repeatedScreenCount = 0
         var previousFingerprint: String? = null
         var initialEmptyPlanRecoveryAttempted = false
+        var planningAttempts = 0
 
         while (records.size < request.maxActions) {
+            planningAttempts++
+            if (planningAttempts > request.maxActions * 4) {
+                return result(AgentRunStatus.STEP_LIMIT_REACHED, records,
+                    "A IA tentou replanejar muitas vezes sem avançar. A execução foi pausada para evitar um loop.")
+            }
             reportProgress("Planejando próxima etapa • etapa ${records.size + 1}")
             if (stop.isStopRequested()) {
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
@@ -186,7 +194,7 @@ class AgentLoopCore(
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
             reportProgress("Aguardando sua autorização para a etapa ${records.size + 1}")
-            val approved = try {
+            val approval = try {
                 approvals.approve(action, records.size + 1)
             } catch (error: Exception) {
                 return result(
@@ -194,8 +202,14 @@ class AgentLoopCore(
                     error.message ?: "Não foi possível solicitar autorização da etapa."
                 )
             }
-            if (!approved) {
-                return result(AgentRunStatus.CANCELLED, records, "Etapa recusada por você; nenhuma ação adicional foi executada.")
+            when (approval) {
+                AgentApprovalDecision.STOP -> return result(AgentRunStatus.CANCELLED, records,
+                    "Etapa recusada por você; nenhuma ação adicional foi executada.")
+                AgentApprovalDecision.REPLAN -> {
+                    reportProgress("Você pediu para trocar a etapa. A IA está reavaliando a tela…")
+                    continue
+                }
+                AgentApprovalDecision.APPROVE -> Unit
             }
 
             if (stop.isStopRequested()) {
