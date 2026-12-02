@@ -34,11 +34,11 @@ class AgentLoopCoreTest {
         }
     }
 
-    private class FakeApproval(private val approved: Boolean = true) : AgentApprovalPort {
+    private class FakeApproval(private val decision: AgentApprovalDecision = AgentApprovalDecision.APPROVE) : AgentApprovalPort {
         var calls = 0
-        override suspend fun approve(action: AgentAction, stepNumber: Int): Boolean {
+        override suspend fun approve(action: AgentAction, stepNumber: Int): AgentApprovalDecision {
             calls++
-            return approved
+            return decision
         }
     }
 
@@ -122,13 +122,33 @@ class AgentLoopCoreTest {
         val executor = FakeExecutor()
         val loop = AgentLoopCore(
             FakePlanner(mutableListOf(action())), FakeScreens(mutableListOf()),
-            executor, FakeApproval(false), FakeStop(), FakeSettler()
+            executor, FakeApproval(AgentApprovalDecision.STOP), FakeStop(), FakeSettler()
         )
 
         val result = loop.run(AgentRunRequest("Voltar"))
 
         assertEquals(AgentRunStatus.CANCELLED, result.status)
         assertEquals(0, executor.calls)
+    }
+
+    @Test fun replansWhenUserChoosesChangeStep() = runBlocking {
+        val planner = FakePlanner(mutableListOf(action(), action(), null))
+        val screens = FakeScreens(mutableListOf(AgentScreen(true, "Tela atual", "screen-1")))
+        val approvals = object : AgentApprovalPort {
+            var calls = 0
+            override suspend fun approve(action: AgentAction, stepNumber: Int): AgentApprovalDecision {
+                calls++
+                return if (calls == 1) AgentApprovalDecision.REPLAN else AgentApprovalDecision.APPROVE
+            }
+        }
+        val executor = FakeExecutor()
+        val loop = AgentLoopCore(planner, screens, executor, approvals, FakeStop(), FakeSettler())
+
+        val result = loop.run(AgentRunRequest("Tarefa com troca de etapa"))
+
+        assertEquals(AgentRunStatus.COMPLETED, result.status)
+        assertEquals(1, executor.calls)
+        assertEquals(2, approvals.calls)
     }
 
     @Test fun stopsWhenExecutorFails() = runBlocking {
