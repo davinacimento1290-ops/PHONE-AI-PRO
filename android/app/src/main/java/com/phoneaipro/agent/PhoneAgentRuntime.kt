@@ -3,6 +3,7 @@ package com.phoneaipro.agent
 import android.content.Context
 import com.phoneaipro.AssistantRepository
 import com.phoneaipro.phoneuse.FloatingAssistantService
+import com.phoneaipro.phoneuse.AppCatalog
 import com.phoneaipro.phoneuse.PhoneUseAccessibilityService
 import kotlinx.coroutines.delay
 import java.security.MessageDigest
@@ -12,6 +13,7 @@ class RepositoryAgentPlannerPort(
     private val repository: AssistantRepository,
     private val provider: () -> String,
     private val apiBaseUrl: () -> String,
+    private val resolveAppName: (String?, String) -> String?,
     private val shareScreenWithModel: () -> Boolean = { false }
 ) : AgentPlannerPort {
     override suspend fun nextAction(
@@ -23,7 +25,7 @@ class RepositoryAgentPlannerPort(
         val image = if (shareScreenWithModel() && screenContext.isNotBlank()) {
             PhoneUseAccessibilityService.captureSafeScreenshot()
         } else null
-        return repository.planTask(
+        val planned = repository.planTask(
             message = goal,
             provider = provider(),
             apiBaseUrl = apiBaseUrl(),
@@ -31,7 +33,9 @@ class RepositoryAgentPlannerPort(
             completedSteps = completedSteps,
             continuation = continuation,
             screenImage = image
-        ).singleOrNull()
+        ).singleOrNull() ?: return null
+        if (planned.action != "open_app") return planned
+        return planned.copy(appName = resolveAppName(planned.appName, goal))
     }
 }
 
@@ -170,7 +174,15 @@ object PhoneAgentRuntime {
             GestureAgentModule(context)
         )
         return AgentLoopCore(
-            planner = RepositoryAgentPlannerPort(repository, provider, apiBaseUrl, shareScreenWithModel),
+            planner = RepositoryAgentPlannerPort(
+                repository, provider, apiBaseUrl,
+                resolveAppName = { modelName, goal ->
+                    val catalog = AppCatalog(context)
+                    catalog.findSafeApp(modelName.orEmpty())?.label
+                        ?: catalog.findSafeAppMentionedIn(goal)?.label
+                },
+                shareScreenWithModel = shareScreenWithModel
+            ),
             screens = AccessibilityAgentScreenPort(),
             executor = AgentToolRegistry(modules),
             approvals = UiAgentApprovalPort(requestApproval),
