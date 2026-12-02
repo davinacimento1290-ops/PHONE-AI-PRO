@@ -124,6 +124,14 @@ class FloatingAssistantService : Service() {
             maxLines = 4
         }
         val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val approvalControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val utilityControls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
@@ -179,11 +187,13 @@ class FloatingAssistantService : Service() {
         denyButton = deny
         changeStepButton = changeStep
         panel.addView(status, LinearLayout.LayoutParams(-1, -2))
-        controls.addView(approve, LinearLayout.LayoutParams(-2, -2))
-        controls.addView(deny, LinearLayout.LayoutParams(-2, -2))
-        controls.addView(changeStep, LinearLayout.LayoutParams(-2, -2))
-        controls.addView(chatToggle, LinearLayout.LayoutParams(-2, -2))
-        controls.addView(stop, LinearLayout.LayoutParams(-2, -2))
+        approvalControls.addView(approve, LinearLayout.LayoutParams(0, -2, 1f))
+        approvalControls.addView(deny, LinearLayout.LayoutParams(0, -2, 1f))
+        utilityControls.addView(changeStep, LinearLayout.LayoutParams(0, -2, 1f))
+        utilityControls.addView(chatToggle, LinearLayout.LayoutParams(0, -2, 1f))
+        utilityControls.addView(stop, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(approvalControls, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(utilityControls, LinearLayout.LayoutParams(-1, -2))
         panel.addView(controls, LinearLayout.LayoutParams(-1, -2))
 
         val chat = LinearLayout(this).apply {
