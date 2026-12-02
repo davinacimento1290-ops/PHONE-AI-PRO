@@ -30,8 +30,10 @@ class FloatingAssistantService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        overlay?.findViewById<TextView>(STATUS_ID)?.text =
-            intent?.getStringExtra(EXTRA_TASK)?.take(120) ?: "PHONE AI PRO ativo"
+        val status = intent?.getStringExtra(EXTRA_STATUS)
+            ?: intent?.getStringExtra(EXTRA_TASK)
+            ?: "PHONE AI PRO ativo"
+        overlay?.findViewById<TextView>(STATUS_ID)?.text = status.take(180)
         return START_NOT_STICKY
     }
 
@@ -112,6 +114,7 @@ class FloatingAssistantService : Service() {
         private const val CHANNEL_ID = "phone_use_tasks"
         private const val NOTIFICATION_ID = 4201
         private const val EXTRA_TASK = "task"
+        private const val EXTRA_STATUS = "status"
         private const val PREFS = "phone_ai_pro_agent"
         private const val KEY_STOP = "stop_requested"
         private const val STATUS_ID = 0x504149
@@ -128,6 +131,14 @@ class FloatingAssistantService : Service() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
             else context.startService(intent)
             return true
+        }
+
+        fun updateStatus(context: Context, status: String) {
+            if (!Settings.canDrawOverlays(context)) return
+            val intent = Intent(context, FloatingAssistantService::class.java)
+                .putExtra(EXTRA_STATUS, status.take(180))
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+            else context.startService(intent)
         }
 
         fun stop(context: Context) {
