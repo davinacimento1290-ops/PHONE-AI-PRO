@@ -228,6 +228,7 @@ class AgentLoopCore(
             if (!execution.succeeded) {
                 // Never replay a failed physical action blindly: observe the device again and let
                 // the planner decide from the new state.
+                reportProgress("Aguardando 10 segundos antes de conferir a tela após a ação")
                 try {
                     settler.awaitSettled()
                 } catch (error: Exception) {
@@ -260,7 +261,7 @@ class AgentLoopCore(
             }
 
             reportProgress("Verificando o resultado na tela…")
-            reportProgress("Aguardando a tela terminar de atualizar")
+            reportProgress("Aguardando 10 segundos antes de capturar e analisar a tela")
             try {
                 settler.awaitSettled()
             } catch (error: Exception) {
