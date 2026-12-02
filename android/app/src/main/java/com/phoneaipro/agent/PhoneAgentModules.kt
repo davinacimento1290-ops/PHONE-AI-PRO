@@ -36,7 +36,7 @@ abstract class PhoneTaskModule(
         return AgentActionResult(
             succeeded = message.startsWith("OK:"),
             message = message,
-            terminal = action.action == "go_home" && message.startsWith("OK:")
+            terminal = false
         )
     }
 }
