@@ -42,34 +42,41 @@ class RepositoryAgentPlannerPort(
 /** Reads a new locally checked snapshot; no screenshot or editable-field value is persisted. */
 class AccessibilityAgentScreenPort : AgentScreenPort {
     override suspend fun readFreshScreen(): AgentScreen {
-        val snapshot = PhoneUseAccessibilityService.readSafeScreen()
-        if (!snapshot.allowed) {
-            return AgentScreen(
-                allowed = false,
-                reason = snapshot.reason ?: "A tela não pôde ser verificada com segurança."
-            )
-        }
-        if (snapshot.busy || snapshot.blank) {
+        var lastReason = "A tela externa não ficou pronta para leitura."
+        repeat(SCREEN_READ_ATTEMPTS) { attempt ->
+            val snapshot = PhoneUseAccessibilityService.readSafeScreen()
+            if (!snapshot.allowed) {
+                lastReason = snapshot.reason ?: lastReason
+                val transitional = lastReason.contains("Não há uma tela de aplicativo externo verificável", ignoreCase = true) ||
+                    lastReason.contains("árvore de acessibilidade não pôde ser lida", ignoreCase = true) ||
+                    lastReason.contains("não contém controles visíveis", ignoreCase = true)
+                if (transitional && attempt < SCREEN_READ_ATTEMPTS - 1) {
+                    delay(SCREEN_READ_INTERVAL_MS)
+                    return@repeat
+                }
+                return AgentScreen(false, reason = lastReason)
+            }
+
+            if (snapshot.busy || snapshot.blank) {
+                lastReason = "A tela do aplicativo ainda está carregando ou não disponibilizou elementos acessíveis."
+                if (attempt < SCREEN_READ_ATTEMPTS - 1) {
+                    delay(SCREEN_READ_INTERVAL_MS)
+                    return@repeat
+                }
+                return AgentScreen(false, reason = lastReason)
+            }
+
+            val content = snapshot.content.take(MAX_CONTEXT_CHARS)
+            if (content.isBlank()) {
+                return AgentScreen(false, reason = "A tela externa não apresentou conteúdo verificável.")
+            }
             return AgentScreen(
                 allowed = true,
-                content = snapshot.content.take(MAX_CONTEXT_CHARS),
-                fingerprint = sha256(snapshot.content),
-                busy = snapshot.busy,
-                blank = snapshot.blank,
-                reason = "A interface ainda está carregando."
+                content = content,
+                fingerprint = sha256(content)
             )
         }
-        val content = snapshot.content.take(MAX_CONTEXT_CHARS)
-        if (content.isBlank()) {
-            return AgentScreen(false, reason = "A tela não contém contexto verificável.")
-        }
-        return AgentScreen(
-            allowed = true,
-            content = content,
-            fingerprint = sha256(content),
-            busy = snapshot.busy,
-            blank = snapshot.blank
-        )
+        return AgentScreen(false, reason = lastReason)
     }
 
     private fun sha256(value: String): String {
@@ -79,6 +86,8 @@ class AccessibilityAgentScreenPort : AgentScreenPort {
 
     companion object {
         private const val MAX_CONTEXT_CHARS = 10000
+        private const val SCREEN_READ_ATTEMPTS = 8
+        private const val SCREEN_READ_INTERVAL_MS = 200L
     }
 }
 
