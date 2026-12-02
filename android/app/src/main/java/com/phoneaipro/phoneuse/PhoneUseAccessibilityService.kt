@@ -128,7 +128,13 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 if (node.isVisibleToUser && !node.isPassword) {
                     val editable = node.isEditable
                     val label = if (editable) {
-                        node.hintText?.toString().orEmpty()
+                        val fieldLabels = listOfNotNull(
+                            node.hintText?.toString(),
+                            node.contentDescription?.toString()
+                        ).filter { it.isNotBlank() }
+                        fieldLabels.firstOrNull { SEARCH_FIELD_WORDS.containsMatchIn(it) }
+                            ?: if (isSearchField(node)) "Campo de pesquisa"
+                            else fieldLabels.firstOrNull().orEmpty()
                     } else {
                         listOfNotNull(
                             node.text?.toString(),
@@ -200,6 +206,20 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             val actual = normalize(label)
             actual == wanted || actual.contains(wanted)
         }
+    }
+
+    private fun isSearchField(node: AccessibilityNodeInfo): Boolean {
+        val identity = (labels(node) + listOfNotNull(
+            node.viewIdResourceName,
+            node.className?.toString()
+        )).joinToString(" ")
+        return SEARCH_FIELD_WORDS.containsMatchIn(identity)
+    }
+
+    private fun matchesSearchFieldTarget(node: AccessibilityNodeInfo, target: String): Boolean {
+        if (matchesTarget(node, target)) return true
+        val genericSearchLabels = setOf("campo de pesquisa", "campo de busca", "pesquisar", "pesquisa", "buscar", "search")
+        return normalize(target) in genericSearchLabels && isSearchField(node)
     }
 
     private fun hasClickableAncestor(node: AccessibilityNodeInfo): Boolean {
@@ -549,10 +569,9 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             )
             if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
             val candidates = inspection.nodes.filter {
-                it.isVisibleToUser && it.isEditable && !it.isPassword && matchesTarget(it, target) &&
-                    labels(it).any { label ->
-                        SEARCH_FIELD_WORDS.containsMatchIn(label) && !BLOCKED_TAP_WORDS.containsMatchIn(label)
-                    }
+                it.isVisibleToUser && it.isEditable && !it.isPassword &&
+                    matchesSearchFieldTarget(it, target) && isSearchField(it) &&
+                    labels(it).none { label -> BLOCKED_TAP_WORDS.containsMatchIn(label) }
             }
             if (candidates.size != 1) {
                 return if (candidates.isEmpty()) "ERRO: Não encontrei um campo de busca editável chamado '$target'."
@@ -569,6 +588,36 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 "OK: Texto inserido no campo de busca '$target'. Nada foi enviado."
             } else {
                 "ERRO: O Android recusou o preenchimento do campo."
+            }
+        } finally {
+            inspection.recycle()
+        }
+    }
+
+    private fun safeSubmitSearch(): String {
+        val inspection = inspectActiveScreen() ?: return "ERRO: Não foi possível verificar o campo de pesquisa."
+        try {
+            val decision = FinancialAppGuard.inspect(
+                inspection.packageName, inspection.visibleTexts, inspection.complete
+            )
+            if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
+            val candidates = inspection.nodes.filter { node ->
+                node.isVisibleToUser && node.isEditable && !node.isPassword && node.isFocused &&
+                    isSearchField(node) &&
+                    node.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER)
+            }
+            if (candidates.size != 1) {
+                return if (candidates.isEmpty()) {
+                    "ERRO: Não encontrei um campo de pesquisa focado com ação de busca disponível."
+                } else {
+                    "ERRO: Há mais de um campo de pesquisa focado; a busca foi cancelada."
+                }
+            }
+            val field = candidates.single()
+            return if (field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
+                "OK: Pesquisa enviada pelo comando de busca do próprio campo."
+            } else {
+                "ERRO: O Android recusou a ação de pesquisa."
             }
         } finally {
             inspection.recycle()
@@ -607,11 +656,11 @@ class PhoneUseAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        private const val MAX_NODES = 350
-        private const val SCREEN_READ_BUDGET_MS = 1800L
-        private const val MAX_SCREEN_ELEMENTS = 180
-        private const val MAX_TEXT_LENGTH = 12000
-        private const val MAX_SCREEN_LINES = 100
+        private const val MAX_NODES = 1600
+        private const val SCREEN_READ_BUDGET_MS = 3500L
+        private const val MAX_SCREEN_ELEMENTS = 220
+        private const val MAX_TEXT_LENGTH = 24000
+        private const val MAX_SCREEN_LINES = 180
         private const val MAX_PARENT_DEPTH = 4
         private const val MAX_TARGET_LENGTH = 120
         private const val MAX_TYPED_LENGTH = 200
@@ -625,7 +674,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             "(?i)\\b(send|enviar|share|compartilhar|submit|publicar|postar|pagar|pay|pix|comprar|buy|purchase|cart|carrinho|checkout|order|pedido|subscribe|assinar|finalizar|excluir|delete|apagar|remover|confirmar|confirm|aceitar|allow|permiss[aã]o|permission|senha|password|security|seguran[cç]a|privacy|privacidade|transferir|transfer[eê]ncia|login|logout|sair da conta)\\b"
         )
         private val SEARCH_FIELD_WORDS = Regex(
-            "(?i)\\b(buscar|pesquisar|procurar|search|url|endere[cç]o|address|site)\\b"
+            "(?i)\\b(buscar|pesquisar|pesquisa|procurar|search|url|endere[cç]o|address|site)\\b"
         )
         private val RESTRICTED_SEARCH_WORDS = Regex(
             "(?i)\\b(casino|betting|gambling|poker|sportsbook|apostas?|cassino|vape|nicotine|porn|adult|xxx|firearm|weapon|gun|knife|sword|arma|pistola|rifle|fuzil|municao|munição|cocaine|cannabis|marijuana|maconha|thc)\\b"
@@ -729,6 +778,9 @@ class PhoneUseAccessibilityService : AccessibilityService() {
 
         fun performSafeText(target: String, value: String): String =
             activeService?.get()?.safeType(target, value) ?: "ERRO: Serviço de acessibilidade indisponível."
+
+        fun performSafeSearchSubmit(): String =
+            activeService?.get()?.safeSubmitSearch() ?: "ERRO: Serviço de acessibilidade indisponível."
 
         fun performSafeScroll(direction: String, target: String?): String =
             activeService?.get()?.safeScroll(direction, target) ?: "ERRO: Serviço de acessibilidade indisponível."
