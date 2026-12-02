@@ -57,7 +57,10 @@ class AgentLoopCoreTest {
     @Test fun doesNotReportCompletedWhenPlannerReturnsNoActionInitially() = runBlocking {
         val executor = FakeExecutor()
         val loop = AgentLoopCore(
-            FakePlanner(mutableListOf(null)), FakeScreens(mutableListOf()),
+            FakePlanner(mutableListOf(null)), FakeScreens(mutableListOf(
+                AgentScreen(true, "PHONE AI PRO • tela principal", "phone-ai-home"),
+                AgentScreen(false, reason = "Sem tela")
+            )),
             executor, FakeApproval(), FakeStop(), FakeSettler()
         )
 
@@ -66,12 +69,13 @@ class AgentLoopCoreTest {
         assertEquals(AgentRunStatus.BLOCKED, result.status)
         assertTrue(result.steps.isEmpty())
         assertEquals(0, executor.calls)
-        assertTrue(result.message.contains("Abra o aplicativo desejado"))
+        assertEquals("Sem tela", result.message)
     }
 
     @Test fun retriesAnEmptyInitialPlanAfterRefreshingTheScreen() = runBlocking {
         val planner = FakePlanner(mutableListOf(null, action(), null))
         val screens = FakeScreens(mutableListOf(
+            AgentScreen(true, "PHONE AI PRO • tela principal", "phone-ai-home"),
             AgentScreen(true, "Instagram • botão Pesquisar", "instagram-search"),
             AgentScreen(true, "Instagram • tela de pesquisa", "instagram-search-page")
         ))
@@ -82,12 +86,16 @@ class AgentLoopCoreTest {
 
         assertEquals(AgentRunStatus.COMPLETED, result.status)
         assertEquals(1, executor.calls)
+        assertEquals("PHONE AI PRO • tela principal", planner.contexts[0])
         assertEquals("Instagram • botão Pesquisar", planner.contexts[1])
     }
 
     @Test fun completesWhenPlannerReturnsNoMoreActions() = runBlocking {
         val planner = FakePlanner(mutableListOf(action(), null))
-        val screens = FakeScreens(mutableListOf(AgentScreen(true, "Tela inicial", "screen-1")))
+        val screens = FakeScreens(mutableListOf(
+            AgentScreen(true, "Tela inicial", "screen-1"),
+            AgentScreen(true, "Tela após voltar", "screen-2")
+        ))
         val executor = FakeExecutor()
         val approvals = FakeApproval()
         val loop = AgentLoopCore(planner, screens, executor, approvals, FakeStop(), FakeSettler())
@@ -98,13 +106,14 @@ class AgentLoopCoreTest {
         assertEquals(1, result.steps.size)
         assertEquals(1, approvals.calls)
         assertEquals(1, executor.calls)
-        assertEquals("", planner.contexts.first())
+        assertEquals("Tela inicial", planner.contexts.first())
         assertEquals("Tela inicial", planner.contexts.last())
     }
 
     @Test fun asksForApprovalBeforeEveryStepInMultiStepTask() = runBlocking {
         val planner = FakePlanner(mutableListOf(action(), action(), null))
         val screens = FakeScreens(mutableListOf(
+            AgentScreen(true, "Tela inicial", "screen-0"),
             AgentScreen(true, "Tela 1", "screen-1"),
             AgentScreen(true, "Tela 2", "screen-2")
         ))
@@ -121,7 +130,9 @@ class AgentLoopCoreTest {
     @Test fun refusesToExecuteWithoutApproval() = runBlocking {
         val executor = FakeExecutor()
         val loop = AgentLoopCore(
-            FakePlanner(mutableListOf(action())), FakeScreens(mutableListOf()),
+            FakePlanner(mutableListOf(action())), FakeScreens(mutableListOf(
+                AgentScreen(true, "Tela inicial", "screen-1")
+            )),
             executor, FakeApproval(AgentApprovalDecision.STOP), FakeStop(), FakeSettler()
         )
 
@@ -133,7 +144,11 @@ class AgentLoopCoreTest {
 
     @Test fun replansWhenUserChoosesChangeStep() = runBlocking {
         val planner = FakePlanner(mutableListOf(action(), action(), null))
-        val screens = FakeScreens(mutableListOf(AgentScreen(true, "Tela atual", "screen-1")))
+        val screens = FakeScreens(mutableListOf(
+            AgentScreen(true, "Tela inicial", "screen-0"),
+            AgentScreen(true, "Tela atual", "screen-1"),
+            AgentScreen(true, "Tela seguinte", "screen-2")
+        ))
         val approvals = object : AgentApprovalPort {
             var calls = 0
             override suspend fun approve(action: AgentAction, stepNumber: Int): AgentApprovalDecision {
@@ -179,7 +194,7 @@ class AgentLoopCoreTest {
 
     @Test fun enforcesTheFifteenActionCeiling() = runBlocking {
         val actions = MutableList(16) { action() as AgentAction? }
-        val screens = MutableList(15) { index -> AgentScreen(true, "Tela", "screen-$index") }
+        val screens = MutableList(16) { index -> AgentScreen(true, "Tela", "screen-$index") }
         val loop = AgentLoopCore(
             FakePlanner(actions), FakeScreens(screens), FakeExecutor(),
             FakeApproval(), FakeStop(), FakeSettler()
@@ -197,7 +212,10 @@ class AgentLoopCoreTest {
             null
         ))
         val loop = AgentLoopCore(
-            planner, FakeScreens(mutableListOf(AgentScreen(true, "Resultados", "results"))),
+            planner, FakeScreens(mutableListOf(
+                AgentScreen(true, "Campo de pesquisa", "search"),
+                AgentScreen(true, "Resultados", "results")
+            )),
             FakeExecutor(message = "Campo preenchido: texto particular"), FakeApproval(), FakeStop(), FakeSettler()
         )
 
