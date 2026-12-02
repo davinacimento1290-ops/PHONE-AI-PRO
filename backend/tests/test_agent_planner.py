@@ -20,9 +20,10 @@ def test_planner_rejects_unknown_action():
         _extract_json('{"steps":[{"action":"send_message","reason":"Enviar mensagem"}]}')
 
 
-def test_planner_rejects_open_app_without_name():
-    with pytest.raises(ValueError):
-        _extract_json('{"steps":[{"action":"open_app","reason":"Abrir aplicativo"}]}')
+def test_planner_allows_missing_open_app_name_for_local_resolution():
+    plan = _extract_json('{"steps":[{"action":"open_app","reason":"Abrir aplicativo"}]}')
+    assert plan["steps"][0]["action"] == "open_app"
+    assert "app_name" not in plan["steps"][0]
 
 
 def test_planner_accepts_screen_tap_with_visible_target():
