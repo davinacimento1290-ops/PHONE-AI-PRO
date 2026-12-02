@@ -353,9 +353,16 @@ class AgentLoopCore(
 
     private fun isRecoverableInitialScreenGap(reason: String?): Boolean {
         val value = reason.orEmpty()
+        // A missing/empty/loading observation at task start must not prevent the
+        // planner from proposing the explicitly requested open_app action. This
+        // exception is only for the initial observation: tap/type/gestures still
+        // require a fresh verified screen, and FinancialAppGuard denials remain final.
         return value.contains("Não há uma tela de aplicativo externo verificável", ignoreCase = true) ||
             value.contains("árvore de acessibilidade não pôde ser lida", ignoreCase = true) ||
-            value.contains("não contém controles visíveis", ignoreCase = true)
+            value.contains("não contém controles visíveis", ignoreCase = true) ||
+            value.contains("não apresentou conteúdo verificável", ignoreCase = true) ||
+            value.contains("ainda está carregando", ignoreCase = true) ||
+            value.contains("tela externa não ficou pronta para leitura", ignoreCase = true)
     }
 
     private fun reportProgress(message: String) { runCatching { onProgress(message.take(180)) } }
