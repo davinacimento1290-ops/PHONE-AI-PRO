@@ -30,9 +30,9 @@ class RepositoryAgentPlannerPort(
         onVisualStatus(
             when {
                 !visualEnabled -> "Visão por imagem desativada; usando leitura de acessibilidade."
-                screenContext.isBlank() -> "Aguardando uma tela legível antes da captura visual."
-                image != null -> "Captura visual da tela obtida e enviada ao modelo de IA."
-                else -> "Captura visual indisponível ou bloqueada; usando apenas leitura de acessibilidade."
+                screenContext.isBlank() -> "Identificação do aplicativo indisponível; captura visual não iniciada."
+                image != null -> "Captura visual obtida; analisando a interface do aplicativo."
+                else -> "O Android não disponibilizou a captura visual; nenhuma ação por imagem será planejada."
             }
         )
         val planned = repository.planTask(
