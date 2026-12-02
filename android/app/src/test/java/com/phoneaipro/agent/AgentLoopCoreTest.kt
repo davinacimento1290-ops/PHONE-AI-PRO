@@ -54,6 +54,21 @@ class AgentLoopCoreTest {
     private fun action(name: String = "go_back") =
         AgentAction(name, null, "Teste")
 
+    @Test fun doesNotReportCompletedWhenPlannerReturnsNoActionInitially() = runBlocking {
+        val executor = FakeExecutor()
+        val loop = AgentLoopCore(
+            FakePlanner(mutableListOf(null)), FakeScreens(mutableListOf()),
+            executor, FakeApproval(), FakeStop(), FakeSettler()
+        )
+
+        val result = loop.run(AgentRunRequest("Abra o Instagram e procure Neymar"))
+
+        assertEquals(AgentRunStatus.FAILED, result.status)
+        assertTrue(result.steps.isEmpty())
+        assertEquals(0, executor.calls)
+        assertTrue(result.message.contains("Nenhuma tarefa foi realizada"))
+    }
+
     @Test fun completesWhenPlannerReturnsNoMoreActions() = runBlocking {
         val planner = FakePlanner(mutableListOf(action(), null))
         val screens = FakeScreens(mutableListOf(AgentScreen(true, "Tela inicial", "screen-1")))
