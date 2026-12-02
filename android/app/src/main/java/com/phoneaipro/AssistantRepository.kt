@@ -15,8 +15,12 @@ import java.util.concurrent.TimeUnit
 
 class AssistantRepository {
     private val client = OkHttpClient.Builder()
-        .callTimeout(50, TimeUnit.SECONDS)
-        .connectTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(75, TimeUnit.SECONDS)
+        // Railway may take longer to complete a cold TLS connection than a browser
+        // request. Keep connect timeout separate from response processing time.
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
     suspend fun send(
