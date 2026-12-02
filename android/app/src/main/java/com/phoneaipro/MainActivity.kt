@@ -169,10 +169,6 @@ private fun PhoneAIChat(
                     action?.elementIndex?.let { Text("Elemento visual identificado: [$it]") }
                     action?.text?.let { Text("Texto que será digitado: $it") }
                     action?.direction?.let { Text("Direção: $it") }
-                    action?.direction?.let { Text("Direção: $it") }
-                    if (action?.action == "type_text") {
-                        Text("Texto que será inserido: ${action.text.orEmpty()}")
-                    }
                     Text(
                         "A autorização vale somente para esta tarefa. Enviar, publicar, comprar, pagar, excluir, alterar segurança, telas financeiras e permissões do Android continuam bloqueados.",
                         style = MaterialTheme.typography.bodySmall
