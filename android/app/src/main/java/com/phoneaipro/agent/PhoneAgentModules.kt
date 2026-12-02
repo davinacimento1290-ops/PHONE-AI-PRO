@@ -62,7 +62,7 @@ class TapAgentModule(context: Context) : PhoneTaskModule(
 class SearchInputAgentModule(context: Context) : PhoneTaskModule(
     context,
     moduleId = "search-input",
-    actions = setOf("type_text")
+    actions = setOf("type_text", "submit_search")
 )
 
 class ScrollAgentModule(context: Context) : PhoneTaskModule(
