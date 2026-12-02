@@ -11,21 +11,28 @@ import java.security.MessageDigest
 class RepositoryAgentPlannerPort(
     private val repository: AssistantRepository,
     private val provider: () -> String,
-    private val apiBaseUrl: () -> String
+    private val apiBaseUrl: () -> String,
+    private val shareScreenWithModel: () -> Boolean = { false }
 ) : AgentPlannerPort {
     override suspend fun nextAction(
         goal: String,
         screenContext: String,
         completedSteps: List<String>,
         continuation: Boolean
-    ) = repository.planTask(
-        message = goal,
-        provider = provider(),
-        apiBaseUrl = apiBaseUrl(),
-        screenContext = screenContext,
-        completedSteps = completedSteps,
-        continuation = continuation
-    ).singleOrNull()
+    ): com.phoneaipro.AgentAction? {
+        val image = if (shareScreenWithModel() && screenContext.isNotBlank()) {
+            PhoneUseAccessibilityService.captureSafeScreenshot()
+        } else null
+        return repository.planTask(
+            message = goal,
+            provider = provider(),
+            apiBaseUrl = apiBaseUrl(),
+            screenContext = screenContext,
+            completedSteps = completedSteps,
+            continuation = continuation,
+            screenImage = image
+        ).singleOrNull()
+    }
 }
 
 /** Reads a new locally checked snapshot; no screenshot or editable-field value is persisted. */
@@ -151,7 +158,8 @@ object PhoneAgentRuntime {
         repository: AssistantRepository,
         provider: () -> String,
         apiBaseUrl: () -> String,
-        requestApproval: suspend (com.phoneaipro.AgentAction, Int) -> Boolean
+        requestApproval: suspend (com.phoneaipro.AgentAction, Int) -> Boolean,
+        shareScreenWithModel: () -> Boolean = { false }
     ): AgentLoopCore {
         val modules = listOf(
             AppLaunchAgentModule(context),
@@ -162,7 +170,7 @@ object PhoneAgentRuntime {
             GestureAgentModule(context)
         )
         return AgentLoopCore(
-            planner = RepositoryAgentPlannerPort(repository, provider, apiBaseUrl),
+            planner = RepositoryAgentPlannerPort(repository, provider, apiBaseUrl, shareScreenWithModel),
             screens = AccessibilityAgentScreenPort(),
             executor = AgentToolRegistry(modules),
             approvals = UiAgentApprovalPort(requestApproval),
