@@ -37,6 +37,21 @@ async def test_explicit_instagram_open_does_not_depend_on_model_planning():
 
 
 @pytest.mark.asyncio
+async def test_instagram_open_detects_full_task_command_not_only_short_open_request():
+    from app.agent_planner import _explicit_app_launch
+
+    plan = _explicit_app_launch(
+        "Entre no Instagram e pesquisa a conta do Robin Good e segue a mais famosa",
+        "",
+        [],
+        False,
+    )
+    assert plan is not None
+    assert plan["steps"][0]["action"] == "open_app"
+    assert plan["steps"][0]["app_name"] == "Instagram"
+
+
+@pytest.mark.asyncio
 async def test_instagram_open_is_only_for_first_step_and_explicit_intent():
     from app.agent_planner import _explicit_app_launch
 

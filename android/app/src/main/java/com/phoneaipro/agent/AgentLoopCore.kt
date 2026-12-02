@@ -115,6 +115,7 @@ class AgentLoopCore(
         var hasScreen = false
         var repeatedScreenCount = 0
         var previousFingerprint: String? = null
+        var initialEmptyPlanRecoveryAttempted = false
 
         while (records.size < request.maxActions) {
             reportProgress("Planejando próxima etapa • etapa ${records.size + 1}")
@@ -140,13 +141,39 @@ class AgentLoopCore(
                     AgentRunStatus.FAILED, records,
                     error.message ?: "O planejador falhou."
                 )
-            } ?: return if (records.isEmpty()) {
-                result(
-                    AgentRunStatus.FAILED, emptyList(),
-                    "A IA terminou o planejamento, mas não identificou nenhuma ação executável. Nenhuma tarefa foi realizada. Tente descrever o aplicativo e a ação desejada com mais detalhes."
-                )
-            } else {
-                result(AgentRunStatus.COMPLETED, records, "A IA não encontrou outra etapa necessária após as ações executadas.")
+            }
+            if (action == null) {
+                // A model can return an empty plan simply because its first call had no screen
+                // observation. Refresh once and let it plan against the real foreground UI.
+                if (records.isEmpty() && !initialEmptyPlanRecoveryAttempted) {
+                    initialEmptyPlanRecoveryAttempted = true
+                    reportProgress("Atualizando a leitura da tela para encontrar uma ação executável")
+                    val refreshed = try {
+                        screens.readFreshScreen()
+                    } catch (error: Exception) {
+                        return result(
+                            AgentRunStatus.FAILED, records,
+                            error.message ?: "Não foi possível atualizar a leitura da tela."
+                        )
+                    }
+                    if (!refreshed.allowed || refreshed.busy || refreshed.blank || refreshed.content.isBlank()) {
+                        return result(
+                            AgentRunStatus.BLOCKED, records,
+                            refreshed.reason ?: "Não consegui ler uma tela externa completa. Abra o aplicativo desejado e tente novamente."
+                        )
+                    }
+                    screen = refreshed
+                    hasScreen = true
+                    continue
+                }
+                return if (records.isEmpty()) {
+                    result(
+                        AgentRunStatus.FAILED, emptyList(),
+                        "A IA não encontrou uma ação segura nesta tela. Nenhuma tarefa foi executada. Confira se o aplicativo está aberto e se a acessibilidade está ativa."
+                    )
+                } else {
+                    result(AgentRunStatus.COMPLETED, records, "A IA não encontrou outra etapa necessária após as ações executadas.")
+                }
             }
 
             reportProgress("Plano: ${describeAction(action)}")

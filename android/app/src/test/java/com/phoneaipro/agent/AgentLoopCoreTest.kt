@@ -63,10 +63,26 @@ class AgentLoopCoreTest {
 
         val result = loop.run(AgentRunRequest("Abra o Instagram e procure Neymar"))
 
-        assertEquals(AgentRunStatus.FAILED, result.status)
+        assertEquals(AgentRunStatus.BLOCKED, result.status)
         assertTrue(result.steps.isEmpty())
         assertEquals(0, executor.calls)
-        assertTrue(result.message.contains("Nenhuma tarefa foi realizada"))
+        assertTrue(result.message.contains("Abra o aplicativo desejado"))
+    }
+
+    @Test fun retriesAnEmptyInitialPlanAfterRefreshingTheScreen() = runBlocking {
+        val planner = FakePlanner(mutableListOf(null, action(), null))
+        val screens = FakeScreens(mutableListOf(
+            AgentScreen(true, "Instagram • botão Pesquisar", "instagram-search"),
+            AgentScreen(true, "Instagram • tela de pesquisa", "instagram-search-page")
+        ))
+        val executor = FakeExecutor()
+        val loop = AgentLoopCore(planner, screens, executor, FakeApproval(), FakeStop(), FakeSettler())
+
+        val result = loop.run(AgentRunRequest("Abra o Instagram e pesquise Robin Good"))
+
+        assertEquals(AgentRunStatus.COMPLETED, result.status)
+        assertEquals(1, executor.calls)
+        assertEquals("Instagram • botão Pesquisar", planner.contexts[1])
     }
 
     @Test fun completesWhenPlannerReturnsNoMoreActions() = runBlocking {
