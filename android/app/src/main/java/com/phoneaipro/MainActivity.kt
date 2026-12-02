@@ -2,6 +2,7 @@ package com.phoneaipro
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import java.util.Locale
@@ -24,7 +25,6 @@ import com.phoneaipro.data.ConversationEntity
 import com.phoneaipro.data.PhoneAiDatabase
 import com.phoneaipro.AgentAction
 import com.phoneaipro.agent.AgentRunRequest
-import com.phoneaipro.agent.AgentApprovalDecision
 import com.phoneaipro.agent.AgentRunStatus
 import com.phoneaipro.agent.PhoneAgentRuntime
 import com.phoneaipro.phoneuse.FloatingAssistantService
@@ -402,7 +402,7 @@ private fun PhoneAIChat(
                         TextButton(onClick = {
                             if (!FloatingAssistantService.openChat(appContext)) {
                                 error = "Ative a permissão Exibir sobre outros apps para abrir o chat flutuante."
-                                appContext.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                                appContext.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${appContext.packageName}")))
                             }
                         }) { Text("Chat flutuante") }
                         TextButton(onClick = {
