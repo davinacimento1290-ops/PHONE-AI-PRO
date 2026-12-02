@@ -70,7 +70,7 @@ interface AgentExecutorPort {
 }
 
 interface AgentApprovalPort {
-    /** Approval is required for every action. */
+    /** One user approval authorizes this task's allow-listed, policy-checked actions. */
     suspend fun approve(action: AgentAction, stepNumber: Int): Boolean
 }
 
@@ -112,6 +112,7 @@ class AgentLoopCore(
         val completed = mutableListOf<String>()
         var screen = AgentScreen(allowed = true)
         var hasScreen = false
+        var taskApproved = false
         var repeatedScreenCount = 0
         var previousFingerprint: String? = null
 
@@ -148,16 +149,19 @@ class AgentLoopCore(
             if (stop.isStopRequested()) {
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
-            val approved = try {
-                approvals.approve(action, records.size + 1)
-            } catch (error: Exception) {
-                return result(
-                    AgentRunStatus.FAILED, records,
-                    error.message ?: "Não foi possível solicitar aprovação."
-                )
-            }
-            if (!approved) {
-                return result(AgentRunStatus.CANCELLED, records, "A ação não foi aprovada.")
+            if (!taskApproved) {
+                val approved = try {
+                    approvals.approve(action, records.size + 1)
+                } catch (error: Exception) {
+                    return result(
+                        AgentRunStatus.FAILED, records,
+                        error.message ?: "Não foi possível solicitar autorização da tarefa."
+                    )
+                }
+                if (!approved) {
+                    return result(AgentRunStatus.CANCELLED, records, "A tarefa não foi autorizada.")
+                }
+                taskApproved = true
             }
 
             if (stop.isStopRequested()) {
