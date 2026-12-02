@@ -59,7 +59,10 @@ class AccessibilityAgentScreenPort : AgentScreenPort {
                 lastReason = snapshot.reason ?: lastReason
                 val transitional = lastReason.contains("Não há uma tela de aplicativo externo verificável", ignoreCase = true) ||
                     lastReason.contains("árvore de acessibilidade não pôde ser lida", ignoreCase = true) ||
-                    lastReason.contains("não contém controles visíveis", ignoreCase = true)
+                    lastReason.contains("não contém controles visíveis", ignoreCase = true) ||
+                    lastReason.contains("ainda está carregando", ignoreCase = true) ||
+                    lastReason.contains("não apresentou conteúdo verificável", ignoreCase = true) ||
+                    lastReason.contains("não ficou pronta para leitura", ignoreCase = true)
                 if (transitional && attempt < SCREEN_READ_ATTEMPTS - 1) {
                     delay(SCREEN_READ_INTERVAL_MS)
                     return@repeat
@@ -96,8 +99,8 @@ class AccessibilityAgentScreenPort : AgentScreenPort {
 
     companion object {
         private const val MAX_CONTEXT_CHARS = 10000
-        private const val SCREEN_READ_ATTEMPTS = 8
-        private const val SCREEN_READ_INTERVAL_MS = 200L
+        private const val SCREEN_READ_ATTEMPTS = 20
+        private const val SCREEN_READ_INTERVAL_MS = 250L
     }
 }
 
