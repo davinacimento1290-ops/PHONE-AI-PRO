@@ -8,7 +8,7 @@ import com.phoneaipro.AgentAction
  */
 object AgentActionPolicy {
     private val allowedActions = setOf(
-        "open_app", "go_home", "go_back", "tap", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe"
+        "open_app", "go_home", "go_back", "tap", "type_text", "submit_search", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe"
     )
 
     private val sensitiveTarget = Regex(
@@ -72,7 +72,7 @@ object AgentActionPolicy {
                     "Duração de gesto inválida."
                 else -> null
             }
-            "go_back", "go_home" -> null
+            "go_back", "go_home", "submit_search" -> null
             else -> "Ação não permitida."
         }
     }
