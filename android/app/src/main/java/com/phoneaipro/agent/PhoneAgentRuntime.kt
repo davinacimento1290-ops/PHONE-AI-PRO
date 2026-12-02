@@ -116,15 +116,18 @@ class FloatingAssistantStopPort(context: Context) : AgentStopPort {
 }
 
 class AndroidAgentUiSettlerPort(
+    private val context: Context,
     private val maxWaitMs: Long = MAX_WAIT_MS
 ) : AgentUiSettlerPort {
     init { require(maxWaitMs in 700L..5000L) }
 
     /** Wait for a complete non-loading screen and two matching accessibility-tree samples. */
     override suspend fun awaitSettled() {
-        // After the user approves an action, give the external app a full 10 seconds to
-        // finish navigation/animation before any fresh screen read or visual analysis.
-        delay(10_000L)
+        // User-configurable pause after each approved action (0–30 seconds).
+        val waitSeconds = context.getSharedPreferences("phone_ai_pro_settings", Context.MODE_PRIVATE)
+            .getInt("post_action_wait_seconds", DEFAULT_WAIT_SECONDS)
+            .coerceIn(0, MAX_WAIT_SECONDS)
+        if (waitSeconds > 0) delay(waitSeconds * 1000L)
         val startedAt = System.nanoTime() / 1_000_000L
         val deadline = startedAt + maxWaitMs
         var lastRevision = PhoneUseAccessibilityService.currentScreenRevision()
@@ -169,6 +172,8 @@ class AndroidAgentUiSettlerPort(
     }
 
     companion object {
+        const val DEFAULT_WAIT_SECONDS = 3
+        const val MAX_WAIT_SECONDS = 30
         const val MAX_WAIT_MS = 1800L
         const val POLL_INTERVAL_MS = 150L
         const val QUIET_WINDOW_MS = 150L
@@ -211,7 +216,7 @@ object PhoneAgentRuntime {
             executor = AgentToolRegistry(modules),
             approvals = UiAgentApprovalPort(requestApproval),
             stop = FloatingAssistantStopPort(context),
-            settler = AndroidAgentUiSettlerPort(),
+            settler = AndroidAgentUiSettlerPort(context.applicationContext),
             onProgress = onProgress
         )
     }
