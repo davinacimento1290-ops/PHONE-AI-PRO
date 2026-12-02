@@ -536,9 +536,16 @@ private fun PhoneAIChat(
                                     provider = { selectedProvider },
                                     apiBaseUrl = { apiBaseUrl },
                                     requestApproval = { action, stepNumber ->
-                                        val gate = CompletableDeferred<Boolean>()
-                                        pendingAgentApproval = PendingAgentApproval(action, stepNumber, gate)
-                                        gate.await()
+                                        val preview = buildString {
+                                            append("ETAPA $stepNumber • ")
+                                            append(action.reason.take(90))
+                                            action.appName?.let { append(" • App: $it") }
+                                            action.target?.let { append(" • Alvo: $it") }
+                                            action.elementIndex?.let { append(" • Elemento: [$it]") }
+                                            action.text?.let { append(" • Texto: $it") }
+                                            action.direction?.let { append(" • Direção: $it") }
+                                        }
+                                        FloatingAssistantService.requestStepApproval(appContext, preview)
                                     },
                                     shareScreenWithModel = { shareScreenWithModel },
                                     onProgress = { status -> FloatingAssistantService.updateStatus(appContext, status) }
