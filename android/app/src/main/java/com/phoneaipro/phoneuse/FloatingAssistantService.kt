@@ -15,10 +15,21 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.content.Context.INPUT_METHOD_SERVICE
+import com.phoneaipro.AssistantRepository
+import com.phoneaipro.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.core.app.NotificationCompat
 
 /** User-visible foreground overlay for an explicitly approved task plan. */
@@ -29,6 +40,13 @@ class FloatingAssistantService : Service() {
     private var markerView: TextView? = null
     private var approveButton: Button? = null
     private var denyButton: Button? = null
+    private var changeStepButton: Button? = null
+    private var chatPanel: LinearLayout? = null
+    private var chatInput: EditText? = null
+    private var chatLog: TextView? = null
+    private var chatSendButton: Button? = null
+    private var overlayParams: WindowManager.LayoutParams? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val markerHandler = Handler(Looper.getMainLooper())
     private var clearMarker: Runnable? = null
 
@@ -54,6 +72,7 @@ class FloatingAssistantService : Service() {
         if (tx >= 0 && ty >= 0) showTargetMarker(tx, ty, intent?.getStringExtra(EXTRA_TARGET_LABEL).orEmpty())
         val approvalPrompt = intent?.getStringExtra(EXTRA_APPROVAL_PROMPT)
         if (!approvalPrompt.isNullOrBlank()) showApprovalPrompt(approvalPrompt)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_CHAT, false) == true) setChatExpanded(true)
         return START_NOT_STICKY
     }
 
@@ -62,6 +81,7 @@ class FloatingAssistantService : Service() {
         overlay?.findViewById<TextView>(STATUS_ID)?.text = statusHistory.joinToString("\n") { "• $it" }
         approveButton?.visibility = View.VISIBLE
         denyButton?.visibility = View.VISIBLE
+        changeStepButton?.visibility = View.VISIBLE
     }
 
     private fun showTargetMarker(centerX: Int, centerY: Int, label: String) {
@@ -91,9 +111,9 @@ class FloatingAssistantService : Service() {
         if (overlay != null) return
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(20, 12, 12, 12)
+            setPadding(12, 10, 12, 10)
             setBackgroundColor(0xEE202632.toInt())
         }
         val status = TextView(this).apply {
@@ -103,14 +123,19 @@ class FloatingAssistantService : Service() {
             textSize = 13f
             maxLines = 4
         }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val approve = Button(this).apply {
-            text = "Executar"
+            text = "Executar etapa"
             visibility = View.GONE
             setOnClickListener {
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putInt(KEY_STEP_APPROVAL, 1).apply()
                 visibility = View.GONE
                 denyButton?.visibility = View.GONE
+                changeStepButton?.visibility = View.GONE
                 status.text = "Etapa autorizada por você."
             }
         }
@@ -122,8 +147,25 @@ class FloatingAssistantService : Service() {
                     .edit().putInt(KEY_STEP_APPROVAL, 2).apply()
                 visibility = View.GONE
                 approveButton?.visibility = View.GONE
+                changeStepButton?.visibility = View.GONE
                 status.text = "Etapa recusada por você."
             }
+        }
+        val changeStep = Button(this).apply {
+            text = "Trocar etapa"
+            visibility = View.GONE
+            setOnClickListener {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(KEY_STEP_APPROVAL, 3).apply()
+                visibility = View.GONE
+                approveButton?.visibility = View.GONE
+                denyButton?.visibility = View.GONE
+                status.text = "Pedindo à IA para escolher outra etapa…"
+            }
+        }
+        val chatToggle = Button(this).apply {
+            text = "Chat"
+            setOnClickListener { setChatExpanded(chatPanel?.visibility != View.VISIBLE) }
         }
         val stop = Button(this).apply {
             text = "Parar"
@@ -135,10 +177,53 @@ class FloatingAssistantService : Service() {
         }
         approveButton = approve
         denyButton = deny
-        panel.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
-        panel.addView(approve, LinearLayout.LayoutParams(-2, -2))
-        panel.addView(deny, LinearLayout.LayoutParams(-2, -2))
-        panel.addView(stop, LinearLayout.LayoutParams(-2, -2))
+        changeStepButton = changeStep
+        panel.addView(status, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(approve, LinearLayout.LayoutParams(-2, -2))
+        controls.addView(deny, LinearLayout.LayoutParams(-2, -2))
+        controls.addView(changeStep, LinearLayout.LayoutParams(-2, -2))
+        controls.addView(chatToggle, LinearLayout.LayoutParams(-2, -2))
+        controls.addView(stop, LinearLayout.LayoutParams(-2, -2))
+        panel.addView(controls, LinearLayout.LayoutParams(-1, -2))
+
+        val chat = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, 8, 0, 0)
+        }
+        val transcript = TextView(this).apply {
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 12f
+            text = "Chat com PHONE AI PRO pronto. Você pode conversar sem iniciar uma tarefa."
+            maxLines = 8
+        }
+        chatLog = transcript
+        chat.addView(ScrollView(this).apply {
+            addView(transcript)
+        }, LinearLayout.LayoutParams(-1, 110))
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val messageInput = EditText(this).apply {
+            hint = "Enviar mensagem para a IA…"
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFFB8C0CC.toInt())
+            textSize = 14f
+            maxLines = 3
+            setSingleLine(false)
+        }
+        chatInput = messageInput
+        val send = Button(this).apply {
+            text = "Enviar"
+            setOnClickListener { sendChatMessage() }
+        }
+        chatSendButton = send
+        composer.addView(messageInput, LinearLayout.LayoutParams(0, -2, 1f))
+        composer.addView(send, LinearLayout.LayoutParams(-2, -2))
+        chat.addView(composer, LinearLayout.LayoutParams(-1, -2))
+        chatPanel = chat
+        panel.addView(chat, LinearLayout.LayoutParams(-1, -2))
         val type = if (Build.VERSION.SDK_INT >= 26) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -146,7 +231,7 @@ class FloatingAssistantService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
         val params = WindowManager.LayoutParams(
-            -2, -2, type,
+            (320 * resources.displayMetrics.density).toInt(), -2, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -155,9 +240,57 @@ class FloatingAssistantService : Service() {
             y = 180
         }
         status.text = statusHistory.joinToString("\n") { "• $it" }
+        overlayParams = params
         runCatching { windowManager?.addView(panel, params) }
             .onSuccess { overlay = panel }
             .onFailure { stopSelf() }
+    }
+
+    private fun setChatExpanded(expanded: Boolean) {
+        val panel = chatPanel ?: return
+        panel.visibility = if (expanded) View.VISIBLE else View.GONE
+        val params = overlayParams ?: return
+        if (expanded) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            chatInput?.requestFocus()
+            chatInput?.postDelayed({
+                (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                    ?.showSoftInput(chatInput, InputMethodManager.SHOW_IMPLICIT)
+            }, 180L)
+        } else {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.hideSoftInputFromWindow(chatInput?.windowToken, 0)
+        }
+        runCatching { windowManager?.updateViewLayout(overlay, params) }
+    }
+
+    private fun sendChatMessage() {
+        val field = chatInput ?: return
+        val prompt = field.text?.toString()?.trim().orEmpty()
+        if (prompt.isBlank()) return
+        field.setText("")
+        chatSendButton?.isEnabled = false
+        appendChat("Você: $prompt")
+        serviceScope.launch {
+            try {
+                val prefs = getSharedPreferences("phone_ai_pro_settings", Context.MODE_PRIVATE)
+                val provider = prefs.getString("provider", "openrouter") ?: "openrouter"
+                val apiUrl = prefs.getString("api_base_url", BuildConfig.API_BASE_URL)
+                    ?: BuildConfig.API_BASE_URL
+                val reply = AssistantRepository().send(prompt, emptyList(), provider, apiUrl)
+                appendChat("PHONE AI PRO: $reply")
+            } catch (error: Exception) {
+                appendChat("Falha no chat: ${error.message ?: "não foi possível responder."}")
+            } finally {
+                chatSendButton?.isEnabled = true
+            }
+        }
+    }
+
+    private fun appendChat(line: String) {
+        val log = chatLog ?: return
+        log.text = (log.text.toString() + "\n\n" + line).takeLast(5000)
     }
 
     private fun notification(): Notification =
@@ -183,6 +316,13 @@ class FloatingAssistantService : Service() {
         overlay = null
         approveButton = null
         denyButton = null
+        changeStepButton = null
+        chatPanel = null
+        chatInput = null
+        chatLog = null
+        chatSendButton = null
+        overlayParams = null
+        serviceScope.cancel()
         clearMarker?.let(markerHandler::removeCallbacks)
         markerView?.let { view -> runCatching { windowManager?.removeView(view) } }
         markerView = null
@@ -201,6 +341,7 @@ class FloatingAssistantService : Service() {
         private const val EXTRA_TARGET_Y = "target_y"
         private const val EXTRA_TARGET_LABEL = "target_label"
         private const val EXTRA_APPROVAL_PROMPT = "approval_prompt"
+        private const val EXTRA_OPEN_CHAT = "open_chat"
         private const val KEY_STEP_APPROVAL = "step_approval"
         private const val PREFS = "phone_ai_pro_agent"
         private const val KEY_STOP = "stop_requested"
@@ -213,8 +354,17 @@ class FloatingAssistantService : Service() {
         }
 
         fun start(context: Context, task: String): Boolean {
-            if (!Settings.canDrawOverlays(context)) return false
+            if (!Settings.canDrawOverlays(context)) return com.phoneaipro.agent.AgentApprovalDecision.STOP
             val intent = Intent(context, FloatingAssistantService::class.java).putExtra(EXTRA_TASK, task)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+            else context.startService(intent)
+            return true
+        }
+
+        fun openChat(context: Context): Boolean {
+            if (!Settings.canDrawOverlays(context)) return false
+            val intent = Intent(context, FloatingAssistantService::class.java)
+                .putExtra(EXTRA_OPEN_CHAT, true)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
             else context.startService(intent)
             return true
@@ -235,7 +385,7 @@ class FloatingAssistantService : Service() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
         }
 
-        suspend fun requestStepApproval(context: Context, prompt: String): Boolean {
+        suspend fun requestStepApproval(context: Context, prompt: String): com.phoneaipro.agent.AgentApprovalDecision {
             if (!Settings.canDrawOverlays(context)) return false
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             prefs.edit().putInt(KEY_STEP_APPROVAL, 0).apply()
@@ -244,17 +394,18 @@ class FloatingAssistantService : Service() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
             // Approval does not expire while the user is reading the proposed action.
             // The Parar control, refusal button and coroutine cancellation remain available.
-            var approved = false
+            var decision = com.phoneaipro.agent.AgentApprovalDecision.STOP
             var decided = false
             while (!decided && !isStopRequested(context)) {
                 when (prefs.getInt(KEY_STEP_APPROVAL, 0)) {
-                    1 -> { approved = true; decided = true }
-                    2 -> { approved = false; decided = true }
+                    1 -> { decision = com.phoneaipro.agent.AgentApprovalDecision.APPROVE; decided = true }
+                    2 -> { decision = com.phoneaipro.agent.AgentApprovalDecision.STOP; decided = true }
+                    3 -> { decision = com.phoneaipro.agent.AgentApprovalDecision.REPLAN; decided = true }
                     else -> delay(120L)
                 }
             }
             prefs.edit().putInt(KEY_STEP_APPROVAL, 0).apply()
-            return approved && !isStopRequested(context)
+            return if (isStopRequested(context)) com.phoneaipro.agent.AgentApprovalDecision.STOP else decision
         }
 
         fun stop(context: Context) {
