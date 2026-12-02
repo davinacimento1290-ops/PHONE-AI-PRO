@@ -503,18 +503,21 @@ private fun PhoneAIChat(store: ChatStore) {
                                         pendingAgentApproval = PendingAgentApproval(action, stepNumber, gate)
                                         gate.await()
                                     },
-                                    shareScreenWithModel = { shareScreenWithModel }
+                                    shareScreenWithModel = { shareScreenWithModel },
+                                    onProgress = { status -> FloatingAssistantService.updateStatus(appContext, status) }
                                 )
                                 val result = runtime.run(AgentRunRequest(prompt))
                                 val response = "Status: ${result.status}\n${result.message}"
+                                FloatingAssistantService.updateStatus(appContext, "${result.status}: ${result.message}")
                                 store.addMessage(conversationId, "assistant", response)
                                 error = if (result.status == AgentRunStatus.COMPLETED) null else result.message
                             } catch (exception: Exception) {
                                 error = exception.message ?: "Não foi possível executar a tarefa no Android."
+                                if (overlayStarted) FloatingAssistantService.updateStatus(appContext, "Falha: ${error.orEmpty()}")
                             } finally {
                                 pendingAgentApproval?.completion?.complete(false)
                                 pendingAgentApproval = null
-                                if (overlayStarted) FloatingAssistantService.stop(appContext)
+                                if (overlayStarted) FloatingAssistantService.updateStatus(appContext, "Tarefa encerrada • toque em Parar para fechar")
                                 loading = false
                             }
                         }
