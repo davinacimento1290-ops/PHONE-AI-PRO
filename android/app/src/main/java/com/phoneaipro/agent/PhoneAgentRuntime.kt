@@ -177,7 +177,7 @@ class AndroidAgentUiSettlerPort(
     companion object {
         const val DEFAULT_WAIT_SECONDS = 3
         const val MAX_WAIT_SECONDS = 30
-        const val MAX_WAIT_MS = 1800L
+        const val MAX_WAIT_MS = 5000L
         const val POLL_INTERVAL_MS = 150L
         const val QUIET_WINDOW_MS = 150L
         const val FIRST_EVENT_WAIT_MS = 600L
