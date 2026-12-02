@@ -87,6 +87,18 @@ def test_planner_requires_one_action_per_call():
         _extract_json(raw)
 
 
+def test_agent_plan_endpoint_accepts_guarded_search_submit():
+    expected = {"steps":[{"action":"submit_search","reason":"Enviar pesquisa","duration_ms":350}]}
+    with patch("app.main.plan_agent_task", new_callable=AsyncMock) as planner:
+        planner.return_value = expected
+        response = client.post(
+            "/v1/agent/plan",
+            json={"message":"Pesquise Robin Good", "provider":"openrouter"},
+        )
+    assert response.status_code == 200
+    assert response.json() == expected
+
+
 def test_agent_plan_endpoint_returns_validated_plan():
     expected = {"steps":[{"action":"open_app","app_name":"YouTube","reason":"Abrir YouTube","duration_ms":350}]}
     with patch("app.main.plan_agent_task", new_callable=AsyncMock) as planner:
