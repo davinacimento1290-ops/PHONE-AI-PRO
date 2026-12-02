@@ -94,7 +94,8 @@ class AgentLoopCore(
     private val approvals: AgentApprovalPort,
     private val stop: AgentStopPort,
     private val settler: AgentUiSettlerPort,
-    private val maxRepeatedScreens: Int = 3
+    private val maxRepeatedScreens: Int = 3,
+    private val onProgress: (String) -> Unit = {}
 ) {
     init { require(maxRepeatedScreens in 2..10) { "maxRepeatedScreens deve estar entre 2 e 10." } }
 
@@ -117,6 +118,7 @@ class AgentLoopCore(
         var previousFingerprint: String? = null
 
         while (records.size < request.maxActions) {
+            reportProgress("Planejando próxima etapa • ${records.size}/${request.maxActions}")
             if (stop.isStopRequested()) {
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
@@ -141,6 +143,7 @@ class AgentLoopCore(
                 )
             } ?: return result(AgentRunStatus.COMPLETED, records, "O planejador concluiu a tarefa.")
 
+            reportProgress("Plano: ${describeAction(action)}")
             val validationError = AgentActionPolicy.validate(action)
             if (validationError != null) {
                 return result(AgentRunStatus.BLOCKED, records, validationError)
@@ -150,6 +153,7 @@ class AgentLoopCore(
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
             if (!taskApproved) {
+                reportProgress("Aguardando sua autorização para a primeira ação")
                 val approved = try {
                     approvals.approve(action, records.size + 1)
                 } catch (error: Exception) {
@@ -167,6 +171,7 @@ class AgentLoopCore(
             if (stop.isStopRequested()) {
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
+            reportProgress("Executando: ${describeAction(action)}")
             val execution = try {
                 executor.execute(action, records.size + 1, request.maxActions)
             } catch (error: Exception) {
@@ -209,6 +214,7 @@ class AgentLoopCore(
                 return result(AgentRunStatus.COMPLETED, records, safeResult(action, execution.message))
             }
 
+            reportProgress("Verificando o resultado na tela…")
             try {
                 settler.awaitSettled()
             } catch (error: Exception) {
@@ -265,6 +271,18 @@ class AgentLoopCore(
             AgentRunStatus.STEP_LIMIT_REACHED, records,
             "A tarefa atingiu o limite de ${request.maxActions} ações."
         )
+    }
+
+    private fun reportProgress(message: String) { runCatching { onProgress(message.take(180)) } }
+
+    private fun describeAction(action: AgentAction): String = when (action.action) {
+        "open_app" -> "Abrir ${action.appName.orEmpty()}"
+        "tap" -> "Tocar em ${action.target ?: "controle visível identificado"}"
+        "type_text" -> "Preencher campo de pesquisa ou endereço"
+        "scroll" -> "Rolar ${action.direction.orEmpty()}"
+        "go_back" -> "Voltar uma tela"
+        "go_home" -> "Ir para a tela inicial"
+        else -> action.reason.take(100)
     }
 
     private fun safeStepSummary(action: AgentAction, result: String): String {
