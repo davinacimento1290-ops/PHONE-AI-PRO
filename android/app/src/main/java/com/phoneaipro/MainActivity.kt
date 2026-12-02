@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
@@ -56,11 +57,21 @@ class MainActivity : ComponentActivity() {
             val preferences = remember {
                 getSharedPreferences("phone_ai_pro_settings", Context.MODE_PRIVATE)
             }
-            var darkMode by remember {
-                mutableStateOf(preferences.getBoolean("dark_mode", true))
-            }
+            var darkMode by remember { mutableStateOf(true) }
             MaterialTheme(
-                colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFFB7F36B),
+                    onPrimary = Color(0xFF11170B),
+                    secondary = Color(0xFF83D7C2),
+                    background = Color(0xFF07090B),
+                    surface = Color(0xFF101317),
+                    surfaceVariant = Color(0xFF1A1F24),
+                    onBackground = Color(0xFFF2F4F5),
+                    onSurface = Color(0xFFF2F4F5),
+                    onSurfaceVariant = Color(0xFFADB5BD),
+                    outline = Color(0xFF333B43),
+                    error = Color(0xFFFF6B6B)
+                )
             ) {
                 PhoneAIChat(
                     store = store,
@@ -220,20 +231,11 @@ private fun PhoneAIChat(
             title = { Text("Configurações da IA") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Modo escuro")
-                            Text("Interface escura em todo o aplicativo. A escolha fica salva.", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(
-                            checked = darkMode,
-                            onCheckedChange = onDarkModeChange
-                        )
-                    }
+                    Text(
+                        "Tema noturno premium • preto profundo com detalhes em verde-lima.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     HorizontalDivider()
                     Text("Provedor de IA")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -420,9 +422,26 @@ private fun PhoneAIChat(
         }
     ) {
         Scaffold(
+            containerColor = Color(0xFF07090B),
             topBar = {
                 TopAppBar(
-                    title = { Text(selectedConversation?.title ?: "PHONE AI PRO", maxLines = 1) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xFF0D1013),
+                        titleContentColor = Color(0xFFF4F6F7),
+                        navigationIconContentColor = Color(0xFFB7F36B),
+                        actionIconContentColor = Color(0xFFB7F36B)
+                    ),
+                    title = {
+                        Column {
+                            Text("PHONE AI PRO", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                selectedConversation?.title ?: "Assistente pessoal",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF9AA4AD),
+                                maxLines = 1
+                            )
+                        }
+                    },
                     navigationIcon = {
                         TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
                     },
@@ -453,7 +472,7 @@ private fun PhoneAIChat(
             }
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 LazyColumn(
@@ -462,25 +481,38 @@ private fun PhoneAIChat(
                 ) {
                     if (messages.isEmpty() && !loading) {
                         item {
-                            Text(
-                                "Olá! Sou o PHONE AI PRO. Suas conversas ficam salvas neste aparelho.",
-                                style = MaterialTheme.typography.bodyLarge
-                            )
+                            Surface(
+                                color = Color(0xFF11161A),
+                                shape = RoundedCornerShape(22.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF293139))
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("PHONE AI PRO", color = Color(0xFFB7F36B), style = MaterialTheme.typography.labelLarge)
+                                    Text("Seu celular. Sua IA. Seus comandos.", style = MaterialTheme.typography.titleLarge, color = Color(0xFFF4F6F7))
+                                    Text("Descreva o que deseja fazer e acompanhe cada etapa antes da execução.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF9AA4AD))
+                                }
+                            }
                         }
                     }
                     items(messages, key = { it.id }) { message ->
                         val fromUser = message.role == "user"
                         Surface(
-                            color = if (fromUser) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(18.dp),
+                            color = if (fromUser) Color(0xFFB7F36B) else Color(0xFF14191E),
+                            contentColor = if (fromUser) Color(0xFF11170B) else Color(0xFFF0F3F5),
+                            shape = RoundedCornerShape(
+                                topStart = 20.dp,
+                                topEnd = 20.dp,
+                                bottomEnd = if (fromUser) 7.dp else 20.dp,
+                                bottomStart = if (fromUser) 20.dp else 7.dp
+                            ),
+                            border = if (fromUser) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF252D34)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(14.dp)) {
                                 Text(
                                     if (fromUser) "Você" else "PHONE AI PRO",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (fromUser) Color(0xFF344321) else Color(0xFF9AA4AD)
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(message.content, style = MaterialTheme.typography.bodyLarge)
@@ -504,9 +536,17 @@ private fun PhoneAIChat(
                         value = input,
                         onValueChange = { input = it; error = null },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("Pergunte qualquer coisa...") },
+                        placeholder = { Text("Diga o que deseja executar…") },
                         enabled = !loading,
-                        maxLines = 4
+                        maxLines = 4,
+                        shape = RoundedCornerShape(20.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFFB7F36B),
+                            unfocusedBorderColor = Color(0xFF343D45),
+                            focusedContainerColor = Color(0xFF111519),
+                            unfocusedContainerColor = Color(0xFF111519),
+                            cursorColor = Color(0xFFB7F36B)
+                        )
                     )
                     Button(
                         enabled = !loading && input.isNotBlank() && selectedId != null,
@@ -542,6 +582,12 @@ private fun PhoneAIChat(
                                 }
                             }
                         }
+                    ,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFB7F36B),
+                            contentColor = Color(0xFF11170B)
+                        )
                     ) { Text("Enviar") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
