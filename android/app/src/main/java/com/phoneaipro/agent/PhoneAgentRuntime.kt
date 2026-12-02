@@ -38,6 +38,16 @@ class AccessibilityAgentScreenPort : AgentScreenPort {
                 reason = snapshot.reason ?: "A tela não pôde ser verificada com segurança."
             )
         }
+        if (snapshot.busy || snapshot.blank) {
+            return AgentScreen(
+                allowed = true,
+                content = snapshot.content.take(MAX_CONTEXT_CHARS),
+                fingerprint = sha256(snapshot.content),
+                busy = snapshot.busy,
+                blank = snapshot.blank,
+                reason = "A interface ainda está carregando."
+            )
+        }
         val content = snapshot.content.take(MAX_CONTEXT_CHARS)
         if (content.isBlank()) {
             return AgentScreen(false, reason = "A tela não contém contexto verificável.")
@@ -45,7 +55,9 @@ class AccessibilityAgentScreenPort : AgentScreenPort {
         return AgentScreen(
             allowed = true,
             content = content,
-            fingerprint = sha256(content)
+            fingerprint = sha256(content),
+            busy = snapshot.busy,
+            blank = snapshot.blank
         )
     }
 
@@ -74,34 +86,61 @@ class FloatingAssistantStopPort(context: Context) : AgentStopPort {
 }
 
 class AndroidAgentUiSettlerPort(
-    private val quietWindowMs: Long = DEFAULT_QUIET_WINDOW_MS,
     private val maxWaitMs: Long = MAX_WAIT_MS
 ) : AgentUiSettlerPort {
-    init {
-        require(quietWindowMs in 150L..1500L)
-        require(maxWaitMs in quietWindowMs..5000L)
-    }
+    init { require(maxWaitMs in 700L..5000L) }
 
+    /** Wait for a complete non-loading screen and two matching accessibility-tree samples. */
     override suspend fun awaitSettled() {
+        val startedAt = System.nanoTime() / 1_000_000L
+        val deadline = startedAt + maxWaitMs
         var lastRevision = PhoneUseAccessibilityService.currentScreenRevision()
-        var lastChangeAt = System.nanoTime() / 1_000_000L
-        val deadline = lastChangeAt + maxWaitMs
+        var lastEventAt = startedAt
+        var lastFingerprint: String? = null
+        var stableSamples = 0
+        var samples = 0
+
         while (true) {
             delay(POLL_INTERVAL_MS)
             val now = System.nanoTime() / 1_000_000L
             val revision = PhoneUseAccessibilityService.currentScreenRevision()
             if (revision != lastRevision) {
                 lastRevision = revision
-                lastChangeAt = now
+                lastEventAt = now
             }
-            if (now - lastChangeAt >= quietWindowMs || now >= deadline) return
+
+            val observed = PhoneUseAccessibilityService.readSafeScreen()
+            samples++
+            if (observed.allowed && !observed.busy && !observed.blank && observed.content.isNotBlank()) {
+                val fingerprint = sha256(observed.content)
+                if (fingerprint == lastFingerprint) stableSamples++ else {
+                    lastFingerprint = fingerprint
+                    stableSamples = 1
+                }
+                val quiet = now - lastEventAt >= QUIET_WINDOW_MS
+                val animationCapReached = now - startedAt >= ANIMATED_CAP_MS
+                if (stableSamples >= 2 && (quiet || animationCapReached)) return
+            } else {
+                lastFingerprint = null
+                stableSamples = 0
+            }
+
+            if (samples >= 2 && now - startedAt >= FIRST_EVENT_WAIT_MS && stableSamples >= 2) return
+            if (now >= deadline) return
         }
     }
 
+    private fun sha256(value: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
     companion object {
-        const val DEFAULT_QUIET_WINDOW_MS = 350L
-        const val MAX_WAIT_MS = 2800L
-        const val POLL_INTERVAL_MS = 100L
+        const val MAX_WAIT_MS = 1800L
+        const val POLL_INTERVAL_MS = 150L
+        const val QUIET_WINDOW_MS = 150L
+        const val FIRST_EVENT_WAIT_MS = 600L
+        const val ANIMATED_CAP_MS = 700L
     }
 }
 
