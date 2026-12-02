@@ -1,7 +1,5 @@
 name: Backend CI
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
 jobs:
@@ -14,6 +12,10 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
-      - name: Compile Python modules
+      - name: Run API tests
         working-directory: backend
-        run: python -m compileall -q app
+        run: PYTHONPATH=. pytest -q
+      - name: Validate standalone benchmark suite
+        run: python bench/run.py --validate-only
+      - name: Compile backend and benchmark Python modules
+        run: python -m compileall -q backend/app backend/tests bench

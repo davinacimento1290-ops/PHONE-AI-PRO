@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Inspeciona localmente a tela e, após aprovação do usuário, permite tocar em controles identificados, preencher campos de busca e rolar listas. Não lê valores de campos de senha. O texto visível usado para planejar a próxima etapa pode ser enviado ao provedor de IA escolhido. Telas financeiras e não verificáveis são bloqueadas.</string>
+</resources>
