@@ -69,6 +69,7 @@ private fun PhoneAIChat(store: ChatStore) {
     val preferences = remember { appContext.getSharedPreferences("phone_ai_pro_settings", Context.MODE_PRIVATE) }
     var selectedProvider by remember { mutableStateOf(preferences.getString("provider", "openrouter") ?: "openrouter") }
     var apiBaseUrl by remember { mutableStateOf(preferences.getString("api_base_url", BuildConfig.API_BASE_URL).orEmpty()) }
+    var shareScreenWithModel by remember { mutableStateOf(preferences.getBoolean("share_screen_with_model", false)) }
     var settingsOpen by remember { mutableStateOf(false) }
     var voiceModeEnabled by remember { mutableStateOf(preferences.getBoolean("voice_mode_enabled", false)) }
     var speakPendingReply by remember { mutableStateOf(false) }
@@ -135,10 +136,10 @@ private fun PhoneAIChat(store: ChatStore) {
                 pendingAgentApproval = null
                 approval?.completion?.complete(false)
             },
-            title = { Text("Confirmar próxima ação") },
+            title = { Text("Autorizar tarefa no celular") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Etapa ${approval?.stepNumber ?: 0}. A IA pediu autorização para:")
+                    Text("Autorize uma vez para executar as etapas permitidas desta tarefa. Primeira ação — etapa ${approval?.stepNumber ?: 0}:")
                     Text(action?.reason.orEmpty(), style = MaterialTheme.typography.titleSmall)
                     action?.appName?.let { Text("Aplicativo: $it") }
                     action?.target?.let { Text("Controle/campo: $it") }
@@ -147,7 +148,7 @@ private fun PhoneAIChat(store: ChatStore) {
                         Text("Texto que será inserido: ${action.text.orEmpty()}")
                     }
                     Text(
-                        "A ação só será executada após sua aprovação. Enviar, comprar, pagar, excluir, alterar segurança e telas financeiras continuam bloqueados.",
+                        "A autorização vale somente para esta tarefa. Enviar, publicar, comprar, pagar, excluir, alterar segurança, telas financeiras e permissões do Android continuam bloqueados.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -220,9 +221,26 @@ private fun PhoneAIChat(store: ChatStore) {
                     HorizontalDivider()
                     Text("Proteção de tela", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "A IA pode abrir apps não financeiros, ler rótulos visíveis, tocar em controles identificados, preencher somente campos de busca e rolar listas. Cada ação exige aprovação. Senhas, envios, compras, exclusões e telas financeiras são bloqueados.",
+                        "A IA pode abrir apps não financeiros, ler rótulos visíveis, tocar em controles identificados, preencher somente campos de busca e rolar listas. Você autoriza uma vez por tarefa. Senhas, envios, publicações, compras, exclusões e telas financeiras são bloqueados.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Análise visual de telas externas")
+                            Text(
+                                "Quando ativada, uma captura de tela externa não financeira pode ser enviada ao provedor de IA selecionado para ajudar a identificar a interface. Desativada por padrão.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = shareScreenWithModel,
+                            onCheckedChange = { shareScreenWithModel = it }
+                        )
+                    }
                     TextButton(
                         onClick = {
                             appContext.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -235,6 +253,7 @@ private fun PhoneAIChat(store: ChatStore) {
                     preferences.edit()
                         .putString("provider", selectedProvider)
                         .putString("api_base_url", apiBaseUrl.trim().trimEnd('/'))
+                        .putBoolean("share_screen_with_model", shareScreenWithModel)
                         .apply()
                     settingsOpen = false
                 }) { Text("Salvar") }
@@ -483,7 +502,8 @@ private fun PhoneAIChat(store: ChatStore) {
                                         val gate = CompletableDeferred<Boolean>()
                                         pendingAgentApproval = PendingAgentApproval(action, stepNumber, gate)
                                         gate.await()
-                                    }
+                                    },
+                                    shareScreenWithModel = { shareScreenWithModel }
                                 )
                                 val result = runtime.run(AgentRunRequest(prompt))
                                 val response = "Status: ${result.status}\n${result.message}"
