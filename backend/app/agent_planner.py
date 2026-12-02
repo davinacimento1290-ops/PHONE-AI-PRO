@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from typing import Any
@@ -169,6 +170,38 @@ def _extract_json(raw: str, allow_visual_actions: bool = False) -> dict[str, Any
     return {"steps": clean}
 
 
+
+async def _post_with_retry(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+) -> httpx.Response:
+    """Retry only transient provider/network failures; never retry invalid requests."""
+    transient_statuses = {408, 425, 429, 500, 502, 503, 504}
+    last_error: Exception | None = None
+    for attempt in range(3):
+        try:
+            response = await client.post(url, headers=headers, json=payload)
+            if response.status_code not in transient_statuses:
+                response.raise_for_status()
+                return response
+            last_error = httpx.HTTPStatusError(
+                f"Provedor temporariamente indisponível ({response.status_code}).",
+                request=response.request,
+                response=response,
+            )
+        except (httpx.TimeoutException, httpx.TransportError) as error:
+            last_error = error
+        if attempt < 2:
+            await asyncio.sleep(0.5 * (attempt + 1))
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("Falha temporária no provedor de planejamento.")
+
+
+
 def _duration(item: dict[str, Any]) -> int:
     duration = item.get("duration_ms", 350)
     if type(duration) is not int or not 120 <= duration <= 1800:
@@ -228,8 +261,7 @@ async def plan_agent_task(
         }
         url = f"{settings.openrouter_base_url.rstrip('/')}/chat/completions"
         async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
-            response = await client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
+            response = await _post_with_retry(client, url, headers=headers, payload=payload)
             data = response.json()
         raw = data["choices"][0]["message"]["content"]
         return _extract_json(raw, allow_visual_actions=bool(screen_image_base64))
