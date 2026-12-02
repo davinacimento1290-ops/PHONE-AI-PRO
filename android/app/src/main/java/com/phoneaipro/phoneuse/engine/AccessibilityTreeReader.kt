@@ -50,7 +50,16 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             val pkg = root.packageName?.toString()
             val isApp = w.type == AccessibilityWindowInfo.TYPE_APPLICATION
             if (pkg == OWN_PACKAGE) {
-                if (isApp) ownApp = true
+                // Keep the real PHONE AI PRO activity in the tree so the agent can
+                // understand its own UI and explicitly navigate out to the launcher.
+                // Its floating/system overlay windows are still excluded.
+                if (isApp) {
+                    ownApp = true
+                    if (w.isActive && activePackage == null) activePackage = pkg
+                    if (firstAppPackage == null) firstAppPackage = pkg
+                    val above = covers.filter { it.first > w.layer }.flatMap { it.second }
+                    appRoots.add(convert(root, w.id, emptyList(), above, displayWidth, displayHeight, budget))
+                }
                 continue
             }
             // Prefer the active application window, not a transient system/overlay window.
@@ -84,7 +93,7 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             keyboardVisible = keyboard,
             density = density,
             systemWindowIds = systemIds,
-            ownAppInFront = packageName == null && ownApp,
+            ownAppInFront = packageName == OWN_PACKAGE && ownApp,
             activeIsSystem = systemOnlyFront,
             truncated = budget.truncated,
         )
