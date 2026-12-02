@@ -232,7 +232,7 @@ private fun PhoneAIChat(store: ChatStore) {
                         Column(Modifier.weight(1f)) {
                             Text("Análise visual de telas externas")
                             Text(
-                                "Quando ativada, uma captura de tela externa não financeira pode ser enviada ao provedor de IA selecionado para ajudar a identificar a interface. Desativada por padrão.",
+                                "Quando ativada, uma captura de tela externa não financeira pode ser enviada ao provedor de IA selecionado para ajudar a identificar a interface. Você pode desligar esta opção a qualquer momento.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
