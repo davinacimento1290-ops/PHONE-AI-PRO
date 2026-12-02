@@ -80,7 +80,28 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
                 systemIds.add(w.id)
             }
         }
-        val packageName = activePackage ?: firstAppPackage
+        // Some Android builds expose the active app through rootInActiveWindow before
+        // its TYPE_APPLICATION entry is available in windows. Prefer that verified app root
+        // over a stale PHONE AI PRO window or a transient system/overlay window.
+        val activeRoot = service.rootInActiveWindow
+        val activeRootPackage = activeRoot?.packageName?.toString()
+            ?.takeIf { it.isNotBlank() && it != OWN_PACKAGE }
+        if (activeRoot != null && activeRootPackage != null) {
+            if (activePackage == null || activePackage == OWN_PACKAGE) {
+                activePackage = activeRootPackage
+            }
+            val knownAppPackages = windows.mapNotNull { window ->
+                if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) null
+                else window.root?.packageName?.toString()
+            }.toSet()
+            if (activeRootPackage !in knownAppPackages) {
+                appRoots.add(
+                    convert(activeRoot, activeRoot.windowId, emptyList(), emptyList(),
+                        displayWidth, displayHeight, budget)
+                )
+            }
+        }
+        val packageName = activePackage ?: firstAppPackage ?: activeRootPackage
         // A floating application overlay may become the active non-app window while the
         // underlying third-party application is still present and remains the safe target.
         // Only classify the screen as system-owned when no application window was found.
