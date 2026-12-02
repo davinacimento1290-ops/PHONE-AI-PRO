@@ -783,6 +783,8 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             }
 
             val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
+            val appIdentity = "Aplicativo em primeiro plano (pacote Android): ${snapshot.packageName}\n"
+            val screenContext = (appIdentity + compressed.text).take(MAX_TEXT_LENGTH)
             if (compressed.elements.isEmpty()) {
                 val busy = ScreenBusy.isBusy(snapshot) || ScreenBusy.isBlank(snapshot)
                 if (!busy) {
@@ -790,14 +792,14 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 }
                 return SafeScreenSnapshot(
                     allowed = true,
-                    content = compressed.text.take(MAX_TEXT_LENGTH),
+                    content = screenContext,
                     busy = true,
                     blank = ScreenBusy.isBlank(snapshot)
                 )
             }
             return SafeScreenSnapshot(
                 allowed = true,
-                content = compressed.text.take(MAX_TEXT_LENGTH),
+                content = screenContext,
                 busy = ScreenBusy.isBusy(snapshot),
                 blank = ScreenBusy.isBlank(snapshot)
             )
