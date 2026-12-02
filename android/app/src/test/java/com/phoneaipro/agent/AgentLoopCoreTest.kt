@@ -182,6 +182,40 @@ class AgentLoopCoreTest {
         assertTrue(result.steps.isEmpty())
     }
 
+    @Test fun allowsOpeningAnAppWhenInitialExternalScreenIsUnavailable() = runBlocking {
+        val planner = FakePlanner(mutableListOf(
+            AgentAction("open_app", "Instagram", "Abrir Instagram"),
+            null
+        ))
+        val screens = FakeScreens(mutableListOf(
+            AgentScreen(false, reason = "Não há uma tela de aplicativo externo verificável"),
+            AgentScreen(true, "Instagram • tela inicial", "instagram-home")
+        ))
+        val executor = FakeExecutor()
+        val loop = AgentLoopCore(planner, screens, executor, FakeApproval(), FakeStop(), FakeSettler())
+
+        val result = loop.run(AgentRunRequest("Abra o Instagram"))
+
+        assertEquals(AgentRunStatus.COMPLETED, result.status)
+        assertEquals(1, executor.calls)
+        assertEquals("", planner.contexts.first())
+        assertEquals("Instagram • tela inicial", planner.contexts.last())
+    }
+
+    @Test fun doesNotAllowBlindTapWhenInitialExternalScreenIsUnavailable() = runBlocking {
+        val planner = FakePlanner(mutableListOf(action("tap")))
+        val screens = FakeScreens(mutableListOf(
+            AgentScreen(false, reason = "Não há uma tela de aplicativo externo verificável")
+        ))
+        val executor = FakeExecutor()
+        val loop = AgentLoopCore(planner, screens, executor, FakeApproval(), FakeStop(), FakeSettler())
+
+        val result = loop.run(AgentRunRequest("Toque em qualquer botão"))
+
+        assertEquals(AgentRunStatus.BLOCKED, result.status)
+        assertEquals(0, executor.calls)
+    }
+
     @Test fun blocksAnUnverifiedScreen() = runBlocking {
         val loop = AgentLoopCore(
             FakePlanner(mutableListOf(action(), action())),
