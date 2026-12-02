@@ -287,7 +287,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             node.children.forEach(::collect)
         }
         snapshot.roots.forEach(::collect)
-        val decision = FinancialAppGuard.inspect(snapshot.packageName, visibleTexts, complete = true)
+        val decision = FinancialAppGuard.inspect(snapshot.packageName, visibleTexts, inspectionComplete = true)
         if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
         val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
         val modelNode = compressed.elements[index]
@@ -323,7 +323,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         try {
             if (!inspection.complete || inspection.packageName == packageName) return null
             val decision = FinancialAppGuard.inspect(
-                inspection.packageName, inspection.visibleTexts, complete = true
+                inspection.packageName, inspection.visibleTexts, inspectionComplete = true
             )
             if (decision.blocked) return null
         } finally {
@@ -351,7 +351,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             node.children.forEach(::collect)
         }
         snapshot.roots.forEach(::collect)
-        if (FinancialAppGuard.inspect(snapshot.packageName, safeTexts, complete = true).blocked) return null
+        if (FinancialAppGuard.inspect(snapshot.packageName, safeTexts, inspectionComplete = true).blocked) return null
 
         val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
         val marks = compressed.elements.entries.take(MAX_SCREEN_MARKS).map { (index, node) ->
@@ -424,7 +424,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         try {
             if (!inspection.complete) return "ERRO: A tela está incompleta; gesto cancelado."
             val decision = FinancialAppGuard.inspect(
-                inspection.packageName, inspection.visibleTexts, complete = true
+                inspection.packageName, inspection.visibleTexts, inspectionComplete = true
             )
             if (decision.blocked) return "ERRO: " + (decision.reason ?: "Gesto bloqueado pela proteção.")
             val gesture = block() ?: return "ERRO: Coordenadas ou limites do gesto inválidos."
@@ -672,7 +672,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             val decision = FinancialAppGuard.inspect(
                 snapshot.packageName,
                 visibleTexts,
-                complete = true
+                inspectionComplete = true
             )
             if (decision.blocked) {
                 return SafeScreenSnapshot(false, reason = decision.reason)
