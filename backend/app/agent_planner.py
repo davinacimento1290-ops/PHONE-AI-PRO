@@ -14,7 +14,8 @@ Ações permitidas:
 - open_app: abrir aplicativo não financeiro; exige app_name.
 - go_back: voltar uma tela.
 - go_home: ir à tela inicial.
-- tap: tocar em um controle visível; prefira element_index do screenshot numerado, ou target com o rótulo EXATO.
+- tap: tocar em um controle visível; prefira element_index copiado de uma linha numerada [n] do screen_context. Sem screenshot, use target copiando EXATAMENTE o rótulo de um controle que esteja marcado como clickable no screen_context.
+- NUNCA produza tap sem element_index ou target. NUNCA invente rótulos como "pesquisa", "campo de pesquisa" ou "botão" se esses textos não aparecerem literalmente na tela. Se não houver controle clicável inequivocamente identificado, retorne {"steps":[]} e não invente uma ação.
 - type_text: preencher SOMENTE um campo de busca/URL visível; exige target e text. Nunca pressionar Enter.
 - Após preencher uma pesquisa solicitada pelo usuário, pode tocar SOMENTE em um botão visível e inequivocamente rotulado "Pesquisar", "Buscar" ou "Search". Isso vale apenas para executar a pesquisa solicitada; nunca toque em "Enviar", "Submit" ou em botões de outros formulários.
 - scroll: rolar uma lista visível; direction deve ser up ou down; target opcional.
@@ -26,7 +27,9 @@ Todos os gestos usam duration_ms entre 120 e 1800. Nunca estime coordenadas sem 
 
 Fluxo:
 - Sem screen_context (primeira etapa), se o pedido exigir outro app, retorne apenas open_app. Não invente botões nem sequências de telas.
-- Com screen_context, escolha uma única ação baseada nos elementos realmente visíveis. Se houver screenshot marcado, use element_index para controles numerados e use a imagem apenas para compreender elementos visuais.
+- Com screen_context, examine os elementos atuais antes de agir. O screen_context lista os controles visíveis com índices [n]; ao tocar, copie um desses índices para element_index. Só use target quando o rótulo EXATO estiver visível e corresponder a um controle clicável.
+- Se o screen_context estiver vazio, incompleto, pertencer ao PHONE AI PRO ou não mostrar o controle necessário, não tente tocar: retorne {"steps":[]}.
+- Se houver screenshot marcado, use-o para compreender a disposição visual, mas só toque em índice/controle validado pela árvore de acessibilidade; não estime coordenadas para tap.
 - Depois de cada ação, a aplicação lerá novamente a tela e chamará você outra vez. Não tente prever telas futuras.
 - Se a tarefa já foi cumprida, retorne steps vazio.
 
