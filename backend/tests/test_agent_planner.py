@@ -55,7 +55,7 @@ def test_planner_requires_one_action_per_call():
 
 
 def test_agent_plan_endpoint_returns_validated_plan():
-    expected = {"steps":[{"action":"open_app","app_name":"YouTube","reason":"Abrir YouTube"}]}
+    expected = {"steps":[{"action":"open_app","app_name":"YouTube","reason":"Abrir YouTube","duration_ms":350}]}
     with patch("app.main.plan_agent_task", new_callable=AsyncMock) as planner:
         planner.return_value = expected
         response = client.post(
