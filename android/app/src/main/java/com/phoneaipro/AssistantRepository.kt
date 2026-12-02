@@ -122,9 +122,6 @@ class AssistantRepository {
                 val zoomIn = if (item.has("zoom_in")) item.optBoolean("zoom_in") else null
                 val degrees = item.optInt("degrees", 0).takeIf { it != 0 }
                 val durationMs = item.optLong("duration_ms", 350L)
-                require(action != "open_app" || appName != null) {
-                    "O plano não informou qual aplicativo abrir."
-                }
                 require(action != "tap" || target != null || elementIndex != null) {
                     "O plano não identificou o controle visível."
                 }
