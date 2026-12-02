@@ -58,6 +58,7 @@ class AccessibilityAgentScreenPort : AgentScreenPort {
             if (!snapshot.allowed) {
                 lastReason = snapshot.reason ?: lastReason
                 val transitional = lastReason.contains("Não há uma tela de aplicativo externo verificável", ignoreCase = true) ||
+                    lastReason.contains("janela do sistema", ignoreCase = true) ||
                     lastReason.contains("árvore de acessibilidade não pôde ser lida", ignoreCase = true) ||
                     lastReason.contains("não contém controles visíveis", ignoreCase = true) ||
                     lastReason.contains("ainda está carregando", ignoreCase = true) ||
