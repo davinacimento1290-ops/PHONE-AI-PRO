@@ -64,6 +64,10 @@ def test_planner_accepts_search_text_without_submit():
     plan = _extract_json('{"steps":[{"action":"type_text","target":"Buscar","text":"gatos","reason":"Pesquisar"}]}')
     assert plan["steps"][0]["text"] == "gatos"
 
+def test_planner_accepts_guarded_search_submit():
+    plan = _extract_json('{"steps":[{"action":"submit_search","reason":"Executar a pesquisa solicitada"}]}')
+    assert plan["steps"][0]["action"] == "submit_search"
+
 
 def test_planner_rejects_text_without_search_target():
     with pytest.raises(ValueError):
