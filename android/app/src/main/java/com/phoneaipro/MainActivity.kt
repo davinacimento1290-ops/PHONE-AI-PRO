@@ -94,6 +94,9 @@ private fun PhoneAIChat(
     var selectedProvider by remember { mutableStateOf(preferences.getString("provider", "openrouter") ?: "openrouter") }
     var apiBaseUrl by remember { mutableStateOf(preferences.getString("api_base_url", BuildConfig.API_BASE_URL).orEmpty()) }
     var shareScreenWithModel by remember { mutableStateOf(preferences.getBoolean("share_screen_with_model", true)) }
+    var postActionWaitSeconds by remember {
+        mutableIntStateOf(preferences.getInt("post_action_wait_seconds", 3).coerceIn(0, 30))
+    }
     var settingsOpen by remember { mutableStateOf(false) }
     var voiceModeEnabled by remember { mutableStateOf(preferences.getBoolean("voice_mode_enabled", false)) }
     var speakPendingReply by remember { mutableStateOf(false) }
@@ -279,6 +282,30 @@ private fun PhoneAIChat(
                             onCheckedChange = { shareScreenWithModel = it }
                         )
                     }
+                    HorizontalDivider()
+                    Text("Tempo de espera após cada ação", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "$postActionWaitSeconds segundo(s) antes de reler e analisar a tela",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Slider(
+                        value = postActionWaitSeconds.toFloat(),
+                        onValueChange = { postActionWaitSeconds = it.toInt().coerceIn(0, 30) },
+                        valueRange = 0f..30f,
+                        steps = 29
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("0 s", style = MaterialTheme.typography.labelSmall)
+                        Text("15 s", style = MaterialTheme.typography.labelSmall)
+                        Text("30 s", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text(
+                        "O valor é aplicado imediatamente nas próximas etapas da tarefa. 3 segundos é o padrão.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     TextButton(
                         onClick = {
                             appContext.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -292,6 +319,7 @@ private fun PhoneAIChat(
                         .putString("provider", selectedProvider)
                         .putString("api_base_url", apiBaseUrl.trim().trimEnd('/'))
                         .putBoolean("share_screen_with_model", shareScreenWithModel)
+                        .putInt("post_action_wait_seconds", postActionWaitSeconds)
                         .apply()
                     settingsOpen = false
                 }) { Text("Salvar") }
