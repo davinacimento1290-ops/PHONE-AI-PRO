@@ -1,3 +1,4 @@
+import android.util.Base64
 package com.phoneaipro
 
 import com.phoneaipro.data.MessageEntity
@@ -62,7 +63,8 @@ class AssistantRepository {
         apiBaseUrl: String,
         screenContext: String = "",
         completedSteps: List<String> = emptyList(),
-        continuation: Boolean = false
+        continuation: Boolean = false,
+        screenImage: ByteArray? = null
     ): List<AgentAction> = withContext(Dispatchers.IO) {
         val base = apiBaseUrl.trim().trimEnd('/')
         require(base.startsWith("https://") || base.startsWith("http://10.0.2.2")) {
@@ -79,9 +81,13 @@ class AssistantRepository {
             .put("screen_context", screenContext.take(10000))
             .put("completed_steps", completedJson)
             .put("continuation", continuation)
-            .toString()
+        if (screenImage != null) {
+            require(screenImage.size <= 1_500_000) { "A captura visual excede o limite de envio." }
+            json.put("screen_image_base64", Base64.encodeToString(screenImage, Base64.NO_WRAP))
+        }
+        val payload = json.toString()
         val request = Request.Builder().url("$base/v1/agent/plan")
-            .post(json.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+             .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
