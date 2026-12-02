@@ -15,6 +15,7 @@ import android.widget.Toast
 import com.phoneaipro.security.FinancialAppGuard
 import com.phoneaipro.phoneuse.engine.AccessibilityTreeReader
 import com.phoneaipro.phoneuse.engine.ScreenSnapshot
+import com.phoneaipro.phoneuse.engine.ScreenBusy
 import com.phoneaipro.phoneuse.engine.TreeCompressor
 import com.phoneaipro.phoneuse.engine.UiNode
 import java.io.ByteArrayOutputStream
@@ -30,7 +31,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 data class SafeScreenSnapshot(
     val allowed: Boolean,
     val content: String = "",
-    val reason: String? = null
+    val reason: String? = null,
+    val busy: Boolean = false,
+    val blank: Boolean = false
 )
 
 /**
@@ -664,7 +667,12 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             if (compressed.elements.isEmpty()) {
                 return SafeScreenSnapshot(false, reason = "A tela não contém controles visíveis que possam ser verificados.")
             }
-            return SafeScreenSnapshot(true, compressed.text.take(MAX_TEXT_LENGTH))
+            return SafeScreenSnapshot(
+                allowed = true,
+                content = compressed.text.take(MAX_TEXT_LENGTH),
+                busy = ScreenBusy.isBusy(snapshot),
+                blank = ScreenBusy.isBlank(snapshot)
+            )
         }
 
         fun performSafeTap(target: String): String =
