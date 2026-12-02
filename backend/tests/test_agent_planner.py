@@ -15,6 +15,35 @@ def test_planner_accepts_only_allowlisted_actions():
     assert plan["steps"][0]["app_name"] == "YouTube"
 
 
+
+@pytest.mark.asyncio
+async def test_explicit_instagram_open_does_not_depend_on_model_planning():
+    from app.agent_planner import plan_agent_task
+
+    plan = await plan_agent_task(
+        "Entre no meu Instagram",
+        "openrouter",
+        screen_context="",
+        completed_steps=[],
+        continuation=False,
+    )
+    assert plan == {
+        "steps": [{
+            "action": "open_app",
+            "app_name": "Instagram",
+            "reason": "Abrir o Instagram solicitado",
+        }]
+    }
+
+
+@pytest.mark.asyncio
+async def test_instagram_open_is_only_for_first_step_and_explicit_intent():
+    from app.agent_planner import _explicit_app_launch
+
+    assert _explicit_app_launch("Entre no meu Instagram", "app: Instagram", [], True) is None
+    assert _explicit_app_launch("Pesquise Instagram", "", [], False) is None
+
+
 def test_planner_rejects_unknown_action():
     with pytest.raises(ValueError):
         _extract_json('{"steps":[{"action":"send_message","reason":"Enviar mensagem"}]}')
