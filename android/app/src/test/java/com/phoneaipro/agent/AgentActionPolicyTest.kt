@@ -25,6 +25,7 @@ class AgentActionPolicyTest {
                 AgentAction("type_text", null, "Pesquisar", target = "Buscar", text = "clima")
             )
         )
+        assertNull(AgentActionPolicy.validate(AgentAction("submit_search", null, "Pesquisar")))
         assertEquals(
             "Direção de rolagem inválida.",
             AgentActionPolicy.validate(AgentAction("scroll", null, "Rolar", direction = "left"))
