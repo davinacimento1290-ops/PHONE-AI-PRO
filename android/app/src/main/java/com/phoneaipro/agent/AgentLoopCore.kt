@@ -122,11 +122,16 @@ class AgentLoopCore(
             return result(AgentRunStatus.FAILED, records,
                 error.message ?: "Falha ao identificar o aplicativo em primeiro plano.")
         }
-        if (!screen.allowed || screen.busy || screen.blank || screen.content.isBlank()) {
+        val initialScreenUnavailable = !screen.allowed || screen.busy || screen.blank || screen.content.isBlank()
+        val recoverableInitialScreenGap = initialScreenUnavailable &&
+            isRecoverableInitialScreenGap(screen.reason)
+        if (initialScreenUnavailable && !recoverableInitialScreenGap) {
             return result(AgentRunStatus.BLOCKED, records,
                 screen.reason ?: "Não consegui identificar uma tela utilizável. Mantenha o aplicativo visível e a acessibilidade ativa.")
         }
-        var hasScreen = true
+        // A missing external-app snapshot at task start is not itself a safety violation.
+        // Let the planner choose an app-launch action, but never allow blind taps/typing.
+        var hasScreen = !initialScreenUnavailable
         var repeatedScreenCount = 0
         var previousFingerprint: String? = null
         var hadExecutionFailure = false
@@ -204,6 +209,12 @@ class AgentLoopCore(
             val validationError = AgentActionPolicy.validate(action)
             if (validationError != null) {
                 return result(AgentRunStatus.BLOCKED, records, validationError)
+            }
+            if (!hasScreen && action.action != "open_app") {
+                return result(
+                    AgentRunStatus.BLOCKED, records,
+                    "Ainda não há uma tela verificada. Primeiro abra o aplicativo solicitado; depois o agente poderá analisar os controles."
+                )
             }
 
             if (stop.isStopRequested()) {
@@ -338,6 +349,13 @@ class AgentLoopCore(
             AgentRunStatus.STEP_LIMIT_REACHED, records,
             "A tarefa atingiu o limite de ${request.maxActions} ações."
         )
+    }
+
+    private fun isRecoverableInitialScreenGap(reason: String?): Boolean {
+        val value = reason.orEmpty()
+        return value.contains("Não há uma tela de aplicativo externo verificável", ignoreCase = true) ||
+            value.contains("árvore de acessibilidade não pôde ser lida", ignoreCase = true) ||
+            value.contains("não contém controles visíveis", ignoreCase = true)
     }
 
     private fun reportProgress(message: String) { runCatching { onProgress(message.take(180)) } }
