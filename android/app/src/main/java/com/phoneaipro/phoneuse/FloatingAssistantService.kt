@@ -21,6 +21,7 @@ import androidx.core.app.NotificationCompat
 class FloatingAssistantService : Service() {
     private var windowManager: WindowManager? = null
     private var overlay: android.view.View? = null
+    private var statusHistory: List<String> = listOf("PHONE AI PRO • Pronto")
 
     override fun onCreate() {
         super.onCreate()
@@ -30,10 +31,11 @@ class FloatingAssistantService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val status = intent?.getStringExtra(EXTRA_STATUS)
-            ?: intent?.getStringExtra(EXTRA_TASK)
-            ?: "PHONE AI PRO ativo"
-        overlay?.findViewById<TextView>(STATUS_ID)?.text = status.take(180)
+        val progress = intent?.getStringExtra(EXTRA_STATUS)
+        val task = intent?.getStringExtra(EXTRA_TASK)
+        val status = (progress ?: task ?: "PHONE AI PRO ativo").take(180)
+        statusHistory = if (progress != null) (statusHistory + status).takeLast(4) else listOf(status)
+        overlay?.findViewById<TextView>(STATUS_ID)?.text = statusHistory.joinToString("\n") { "• $it" }
         return START_NOT_STICKY
     }
 
@@ -51,7 +53,7 @@ class FloatingAssistantService : Service() {
             text = "PHONE AI PRO • Pronto"
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 13f
-            maxLines = 2
+            maxLines = 4
         }
         val stop = Button(this).apply {
             text = "Parar"
@@ -78,6 +80,7 @@ class FloatingAssistantService : Service() {
             x = 16
             y = 180
         }
+        status.text = statusHistory.joinToString("\n") { "• $it" }
         runCatching { windowManager?.addView(panel, params) }
             .onSuccess { overlay = panel }
             .onFailure { stopSelf() }
