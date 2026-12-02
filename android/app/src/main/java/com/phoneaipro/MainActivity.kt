@@ -24,6 +24,7 @@ import com.phoneaipro.data.ConversationEntity
 import com.phoneaipro.data.PhoneAiDatabase
 import com.phoneaipro.AgentAction
 import com.phoneaipro.agent.AgentRunRequest
+import com.phoneaipro.agent.AgentApprovalDecision
 import com.phoneaipro.agent.AgentRunStatus
 import com.phoneaipro.agent.PhoneAgentRuntime
 import com.phoneaipro.phoneuse.FloatingAssistantService
@@ -398,6 +399,12 @@ private fun PhoneAIChat(
                         TextButton(onClick = { scope.launch { drawerState.open() } }) { Text("☰") }
                     },
                     actions = {
+                        TextButton(onClick = {
+                            if (!FloatingAssistantService.openChat(appContext)) {
+                                error = "Ative a permissão Exibir sobre outros apps para abrir o chat flutuante."
+                                appContext.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                            }
+                        }) { Text("Chat flutuante") }
                         TextButton(onClick = {
                             voiceModeEnabled = !voiceModeEnabled
                             preferences.edit().putBoolean("voice_mode_enabled", voiceModeEnabled).apply()
