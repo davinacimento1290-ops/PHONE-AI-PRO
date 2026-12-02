@@ -1,5 +1,9 @@
 # PHONE AI PRO — MASTER PLAN
 
+## Referência de paridade com OpenPhoneUse
+
+A lista completa de capacidades, módulos pendentes e critérios de validação está em [`docs/OPENPHONEUSE_PARITY.md`](docs/OPENPHONEUSE_PARITY.md). O objetivo é portar o motor de uso do telefone, não copiar a interface nem depender do aplicativo original.
+
 ## Princípios
 - Android nativo, arquitetura modular e APIs reais.
 - Sem botões decorativos, respostas simuladas ou funções falsas.
