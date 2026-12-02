@@ -230,9 +230,9 @@ private fun PhoneAIChat(store: ChatStore) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Análise visual de telas externas")
+                            Text("Permitir que a IA veja a tela")
                             Text(
-                                "Quando ativada, uma captura de tela externa não financeira pode ser enviada ao provedor de IA selecionado para ajudar a identificar a interface. Você pode desligar esta opção a qualquer momento.",
+                                "Ative para enviar uma captura visual da tela atual ao modelo selecionado durante tarefas. A captura só é tentada em apps externos verificáveis e não financeiros; telas protegidas, senhas e apps financeiros não são capturados. Se a captura falhar, a IA continua apenas com os textos de acessibilidade. Desative quando não quiser compartilhar imagens.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
