@@ -15,7 +15,9 @@ data class AgentScreen(
     val allowed: Boolean,
     val content: String = "",
     val fingerprint: String = "",
-    val reason: String? = null
+    val reason: String? = null,
+    val busy: Boolean = false,
+    val blank: Boolean = false
 )
 
 data class AgentActionResult(
@@ -185,10 +187,10 @@ class AgentLoopCore(
                     return result(AgentRunStatus.FAILED, records,
                         error.message ?: "Não foi possível verificar a tela após a falha.")
                 }
-                if (!recoveredScreen.allowed) {
+                if (!recoveredScreen.allowed || recoveredScreen.busy || recoveredScreen.blank) {
                     records += record(records.size + 1, action, safeResult(action, execution.message), before, null)
                     return result(AgentRunStatus.BLOCKED, records,
-                        recoveredScreen.reason ?: "A tela após a falha não pôde ser verificada.")
+                        recoveredScreen.reason ?: "A tela após a falha continua carregando ou não contém conteúdo verificável.")
                 }
                 records += record(records.size + 1, action, safeResult(action, execution.message), before,
                     recoveredScreen.fingerprint.takeIf { it.isNotBlank() })
@@ -224,11 +226,11 @@ class AgentLoopCore(
                     error.message ?: "Não foi possível reler a tela após a ação."
                 )
             }
-            if (!screen.allowed) {
+            if (!screen.allowed || screen.busy || screen.blank) {
                 records += record(records.size + 1, action, safeResult(action, execution.message), before, null)
                 return result(
                     AgentRunStatus.BLOCKED, records,
-                    screen.reason ?: "A próxima tela não pôde ser verificada."
+                    screen.reason ?: "A próxima tela continua carregando ou não contém conteúdo verificável."
                 )
             }
 
