@@ -71,6 +71,22 @@ class AgentLoopCoreTest {
         assertEquals("Tela inicial", planner.contexts.last())
     }
 
+    @Test fun asksForApprovalOnlyOnceForMultiStepTask() = runBlocking {
+        val planner = FakePlanner(mutableListOf(action(), action(), null))
+        val screens = FakeScreens(mutableListOf(
+            AgentScreen(true, "Tela 1", "screen-1"),
+            AgentScreen(true, "Tela 2", "screen-2")
+        ))
+        val approvals = FakeApproval()
+        val loop = AgentLoopCore(planner, screens, FakeExecutor(), approvals, FakeStop(), FakeSettler())
+
+        val result = loop.run(AgentRunRequest("Tarefa com duas etapas"))
+
+        assertEquals(AgentRunStatus.COMPLETED, result.status)
+        assertEquals(2, result.steps.size)
+        assertEquals(1, approvals.calls)
+    }
+
     @Test fun refusesToExecuteWithoutApproval() = runBlocking {
         val executor = FakeExecutor()
         val loop = AgentLoopCore(
