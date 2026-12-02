@@ -260,7 +260,7 @@ async def plan_agent_task(
             "X-Title": "PHONE AI PRO Agent Planner",
         }
         url = f"{settings.openrouter_base_url.rstrip('/')}/chat/completions"
-        async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
+        async with httpx.AsyncClient(timeout=min(settings.request_timeout_seconds, 20.0)) as client:
             response = await _post_with_retry(client, url, headers=headers, payload=payload)
             data = response.json()
         raw = data["choices"][0]["message"]["content"]
@@ -284,9 +284,8 @@ async def plan_agent_task(
             },
         }
         headers = {"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"}
-        async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
-            response = await client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
+        async with httpx.AsyncClient(timeout=min(settings.request_timeout_seconds, 20.0)) as client:
+            response = await _post_with_retry(client, url, headers=headers, payload=payload)
             data = response.json()
         raw = "".join(part.get("text", "") for part in data["candidates"][0]["content"]["parts"])
         return _extract_json(raw, allow_visual_actions=bool(screen_image_base64))
