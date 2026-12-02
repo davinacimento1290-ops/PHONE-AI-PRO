@@ -118,7 +118,7 @@ class AgentLoopCore(
         var previousFingerprint: String? = null
 
         while (records.size < request.maxActions) {
-            reportProgress("Planejando próxima etapa • ${records.size}/${request.maxActions}")
+            reportProgress("Planejando próxima etapa • etapa ${records.size + 1}")
             if (stop.isStopRequested()) {
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
@@ -190,6 +190,7 @@ class AgentLoopCore(
                     return result(AgentRunStatus.FAILED, records,
                         error.message ?: "Falha ao aguardar a interface após uma ação recusada.")
                 }
+                reportProgress("Relendo a tela para conferir o que aconteceu")
                 val recoveredScreen = try {
                     screens.readFreshScreen()
                 } catch (error: Exception) {
@@ -215,6 +216,7 @@ class AgentLoopCore(
             }
 
             reportProgress("Verificando o resultado na tela…")
+            reportProgress("Aguardando a tela terminar de atualizar")
             try {
                 settler.awaitSettled()
             } catch (error: Exception) {
@@ -228,6 +230,7 @@ class AgentLoopCore(
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
 
+            reportProgress("Observando a tela atual")
             screen = try {
                 screens.readFreshScreen()
             } catch (error: Exception) {
