@@ -105,7 +105,7 @@ class AssistantRepository {
             (0 until steps.length()).map { index ->
                 val item = steps.getJSONObject(index)
                 val action = item.optString("action")
-                require(action in setOf("open_app", "go_home", "go_back", "tap", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe")) {
+                require(action in setOf("open_app", "go_home", "go_back", "tap", "type_text", "submit_search", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe")) {
                     "O plano contém uma ação não permitida."
                 }
                 val appName = item.optString("app_name").takeIf { it.isNotBlank() }
