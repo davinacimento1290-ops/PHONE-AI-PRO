@@ -64,7 +64,7 @@ def test_agent_plan_endpoint_returns_validated_plan():
         )
     assert response.status_code == 200
     assert response.json() == expected
-    planner.assert_awaited_once_with("Abra o YouTube", "openrouter", "", [], False)
+    planner.assert_awaited_once_with("Abra o YouTube", "openrouter", "", [], False, None)
 
 
 def test_agent_plan_endpoint_returns_empty_plan_when_request_is_unsupported():
