@@ -36,13 +36,23 @@ class FinancialAppGuardTest {
     }
 
     @Test
-    fun instagramFeedIsNotClassifiedAsFinancialByIncidentalPostText() {
+    fun incidentalFinancialWordsDoNotBlockOrdinaryApps() {
         val decision = FinancialAppGuard.inspect(
             "com.instagram.android",
             listOf("Pix", "saldo", "cartão", "publicação patrocinada"),
             inspectionComplete = true
         )
         assertFalse(decision.blocked)
+    }
+
+    @Test
+    fun explicitPixTransactionPhraseRemainsBlockedInBrowser() {
+        val decision = FinancialAppGuard.inspect(
+            "com.android.chrome",
+            listOf("Fazer um Pix", "Informe a chave Pix"),
+            inspectionComplete = true
+        )
+        assertTrue(decision.blocked)
     }
 
     @Test
