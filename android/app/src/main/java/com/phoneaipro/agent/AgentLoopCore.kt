@@ -113,7 +113,6 @@ class AgentLoopCore(
         val completed = mutableListOf<String>()
         var screen = AgentScreen(allowed = true)
         var hasScreen = false
-        var taskApproved = false
         var repeatedScreenCount = 0
         var previousFingerprint: String? = null
 
@@ -159,20 +158,17 @@ class AgentLoopCore(
             if (stop.isStopRequested()) {
                 return result(AgentRunStatus.CANCELLED, records, "Tarefa interrompida pelo usuário.")
             }
-            if (!taskApproved) {
-                reportProgress("Aguardando sua autorização para a primeira ação")
-                val approved = try {
-                    approvals.approve(action, records.size + 1)
-                } catch (error: Exception) {
-                    return result(
-                        AgentRunStatus.FAILED, records,
-                        error.message ?: "Não foi possível solicitar autorização da tarefa."
-                    )
-                }
-                if (!approved) {
-                    return result(AgentRunStatus.CANCELLED, records, "A tarefa não foi autorizada.")
-                }
-                taskApproved = true
+            reportProgress("Aguardando sua autorização para a etapa ${records.size + 1}")
+            val approved = try {
+                approvals.approve(action, records.size + 1)
+            } catch (error: Exception) {
+                return result(
+                    AgentRunStatus.FAILED, records,
+                    error.message ?: "Não foi possível solicitar autorização da etapa."
+                )
+            }
+            if (!approved) {
+                return result(AgentRunStatus.CANCELLED, records, "Etapa recusada por você; nenhuma ação adicional foi executada.")
             }
 
             if (stop.isStopRequested()) {
