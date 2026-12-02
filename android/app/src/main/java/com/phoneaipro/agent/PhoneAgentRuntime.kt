@@ -103,9 +103,9 @@ class AccessibilityAgentScreenPort : AgentScreenPort {
 
 /** Approval is supplied by the UI; no action can run if the callback does not approve it. */
 class UiAgentApprovalPort(
-    private val requestApproval: suspend (com.phoneaipro.AgentAction, Int) -> Boolean
+    private val requestApproval: suspend (com.phoneaipro.AgentAction, Int) -> AgentApprovalDecision
 ) : AgentApprovalPort {
-    override suspend fun approve(action: com.phoneaipro.AgentAction, stepNumber: Int): Boolean =
+    override suspend fun approve(action: com.phoneaipro.AgentAction, stepNumber: Int): AgentApprovalDecision =
         requestApproval(action, stepNumber)
 }
 
@@ -122,6 +122,9 @@ class AndroidAgentUiSettlerPort(
 
     /** Wait for a complete non-loading screen and two matching accessibility-tree samples. */
     override suspend fun awaitSettled() {
+        // After the user approves an action, give the external app a full 10 seconds to
+        // finish navigation/animation before any fresh screen read or visual analysis.
+        delay(10_000L)
         val startedAt = System.nanoTime() / 1_000_000L
         val deadline = startedAt + maxWaitMs
         var lastRevision = PhoneUseAccessibilityService.currentScreenRevision()
@@ -181,7 +184,7 @@ object PhoneAgentRuntime {
         repository: AssistantRepository,
         provider: () -> String,
         apiBaseUrl: () -> String,
-        requestApproval: suspend (com.phoneaipro.AgentAction, Int) -> Boolean,
+        requestApproval: suspend (com.phoneaipro.AgentAction, Int) -> AgentApprovalDecision,
         shareScreenWithModel: () -> Boolean = { false },
         onProgress: (String) -> Unit = {}
     ): AgentLoopCore {
