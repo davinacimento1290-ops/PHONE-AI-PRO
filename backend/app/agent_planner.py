@@ -17,8 +17,10 @@ Ações permitidas:
 - go_home: ir à tela inicial.
 - tap: tocar em um controle visível; prefira element_index copiado de uma linha numerada [n] do screen_context. Sem screenshot, use target copiando EXATAMENTE o rótulo de um controle que esteja marcado como clickable no screen_context.
 - NUNCA produza tap sem element_index ou target. NUNCA invente rótulos como "pesquisa", "campo de pesquisa" ou "botão" se esses textos não aparecerem literalmente na tela. Se não houver controle clicável inequivocamente identificado, retorne {"steps":[]} e não invente uma ação.
-- type_text: preencher SOMENTE um campo de busca/URL visível; exige target e text. Nunca pressionar Enter.
-- Após preencher uma pesquisa solicitada pelo usuário, pode tocar SOMENTE em um botão visível e inequivocamente rotulado "Pesquisar", "Buscar" ou "Search". Isso vale apenas para executar a pesquisa solicitada; nunca toque em "Enviar", "Submit" ou em botões de outros formulários.
+- type_text: preencher SOMENTE um campo de busca/URL visível; exige target e text.
+- submit_search: enviar a pesquisa SOMENTE quando a tela mostrar um campo editável de busca focado; o Android validará localmente que esse campo oferece a ação IME de pesquisa. Nunca use para formulários, mensagens ou outros campos.
+- Fluxo de pesquisa em apps: se o usuário pediu uma pesquisa e a busca ainda não está aberta, toque primeiro no controle de pesquisa visível. Aguarde a nova leitura. Na tela seguinte, identifique o campo editável; se o rótulo estiver ausente mas o elemento estiver exposto como "Campo de pesquisa", use exatamente esse target. Digite o termo solicitado com type_text; depois, em outra chamada, use submit_search se o campo de busca continuar focado. Não pare apenas por ter aberto a tela de pesquisa ou exibido o teclado.
+- Se o campo de busca não estiver identificado, não invente target nem use um campo genérico de formulário.
 - scroll: rolar uma lista visível; direction deve ser up ou down; target opcional.
 - swipe: deslizar; exige imagem visual e x1, y1, x2, y2 normalizados de 0 a 10000.
 - pinch: zoom; exige imagem visual, center_x, center_y e zoom_in booleano.
@@ -79,7 +81,7 @@ def _extract_json(raw: str, allow_visual_actions: bool = False) -> dict[str, Any
     if len(data["steps"]) > 1:
         raise ValueError("O planejador deve retornar somente a próxima ação.")
 
-    allowed = {"open_app", "go_home", "go_back", "tap", "type_text", "scroll",
+    allowed = {"open_app", "go_home", "go_back", "tap", "type_text", "submit_search", "scroll",
                "swipe", "pinch", "rotate", "two_finger_swipe"}
     visual_actions = {"swipe", "pinch", "rotate", "two_finger_swipe"}
     clean: list[dict[str, Any]] = []
