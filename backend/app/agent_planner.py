@@ -14,13 +14,18 @@ Ações permitidas:
 - open_app: abrir aplicativo não financeiro; exige app_name.
 - go_back: voltar uma tela.
 - go_home: ir à tela inicial.
-- tap: tocar em um controle visível; exige target com o rótulo EXATO exibido na tela.
+- tap: tocar em um controle visível; prefira element_index do screenshot numerado, ou target com o rótulo EXATO.
 - type_text: preencher SOMENTE um campo de busca/URL visível; exige target e text. Nunca enviar, submeter ou pressionar Enter.
 - scroll: rolar uma lista visível; direction deve ser up ou down; target opcional.
+- swipe: deslizar; exige imagem visual e x1, y1, x2, y2 normalizados de 0 a 10000.
+- pinch: zoom; exige imagem visual, center_x, center_y e zoom_in booleano.
+- rotate: rotação; exige imagem visual, center_x, center_y e degrees entre -180 e 180.
+- two_finger_swipe: gesto de dois dedos; exige imagem visual e x1, y1, x2, y2 normalizados de 0 a 10000.
+Todos os gestos usam duration_ms entre 120 e 1800. Nunca estime coordenadas sem screenshot.
 
 Fluxo:
 - Sem screen_context (primeira etapa), se o pedido exigir outro app, retorne apenas open_app. Não invente botões nem sequências de telas.
-- Com screen_context, escolha uma única ação baseada nos elementos realmente visíveis. Use o rótulo exato do controle em target.
+- Com screen_context, escolha uma única ação baseada nos elementos realmente visíveis. Se houver screenshot marcado, use element_index para controles numerados e use a imagem apenas para compreender elementos visuais.
 - Depois de cada ação, a aplicação lerá novamente a tela e chamará você outra vez. Não tente prever telas futuras.
 - Se a tarefa já foi cumprida, retorne steps vazio.
 
@@ -37,7 +42,7 @@ Segurança obrigatória:
 Use no máximo 1 etapa. reason deve ser curto e em português. Não inclua markdown nem chaves extras."""
 
 
-def _extract_json(raw: str) -> dict[str, Any]:
+def _extract_json(raw: str, allow_visual_actions: bool = False) -> dict[str, Any]:
     text = raw.strip()
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
@@ -48,13 +53,17 @@ def _extract_json(raw: str) -> dict[str, Any]:
     if len(data["steps"]) > 1:
         raise ValueError("O planejador deve retornar somente a próxima ação.")
 
-    allowed = {"open_app", "go_home", "go_back", "tap", "type_text", "scroll"}
-    clean: list[dict[str, str]] = []
+    allowed = {"open_app", "go_home", "go_back", "tap", "type_text", "scroll",
+               "swipe", "pinch", "rotate", "two_finger_swipe"}
+    visual_actions = {"swipe", "pinch", "rotate", "two_finger_swipe"}
+    clean: list[dict[str, Any]] = []
     for item in data["steps"]:
         if not isinstance(item, dict) or item.get("action") not in allowed:
             raise ValueError("O plano contém uma ação não permitida.")
         action = item["action"]
-        step = {"action": action, "reason": str(item.get("reason", "Etapa solicitada"))[:120]}
+        if action in visual_actions and not allow_visual_actions:
+            raise ValueError("Gestos por coordenadas exigem uma captura visual autorizada.")
+        step: dict[str, Any] = {"action": action, "reason": str(item.get("reason", "Etapa solicitada"))[:120]}
 
         if action == "open_app":
             app_name = str(item.get("app_name", "")).strip()[:80]
@@ -63,9 +72,15 @@ def _extract_json(raw: str) -> dict[str, Any]:
             step["app_name"] = app_name
         elif action == "tap":
             target = str(item.get("target", "")).strip()[:120]
-            if not target:
+            index = item.get("element_index")
+            if index is not None:
+                if type(index) is not int or not 1 <= index <= 180:
+                    raise ValueError("Índice visual fora do intervalo permitido.")
+                step["element_index"] = index
+            elif target:
+                step["target"] = target
+            else:
                 raise ValueError("O toque precisa identificar um controle visível.")
-            step["target"] = target
         elif action == "type_text":
             target = str(item.get("target", "")).strip()[:120]
             value = str(item.get("text", ""))
@@ -81,9 +96,44 @@ def _extract_json(raw: str) -> dict[str, Any]:
             target = str(item.get("target", "")).strip()[:120]
             if target:
                 step["target"] = target
+        elif action in {"swipe", "two_finger_swipe"}:
+            for key in ("x1", "y1", "x2", "y2"):
+                value = item.get(key)
+                if type(value) is not int or not 0 <= value <= 10000:
+                    raise ValueError("Coordenadas visuais devem estar entre 0 e 10000.")
+                step[key] = value
+            step["duration_ms"] = _duration(item)
+        elif action == "pinch":
+            for key in ("center_x", "center_y"):
+                value = item.get(key)
+                if type(value) is not int or not 0 <= value <= 10000:
+                    raise ValueError("Centro do zoom inválido.")
+                step[key] = value
+            if type(item.get("zoom_in")) is not bool:
+                raise ValueError("zoom_in deve ser booleano.")
+            step["zoom_in"] = item["zoom_in"]
+            step["duration_ms"] = _duration(item)
+        elif action == "rotate":
+            for key in ("center_x", "center_y"):
+                value = item.get(key)
+                if type(value) is not int or not 0 <= value <= 10000:
+                    raise ValueError("Centro da rotação inválido.")
+                step[key] = value
+            degrees = item.get("degrees")
+            if type(degrees) is not int or degrees == 0 or not -180 <= degrees <= 180:
+                raise ValueError("Ângulo de rotação inválido.")
+            step["degrees"] = degrees
+            step["duration_ms"] = _duration(item)
 
         clean.append(step)
     return {"steps": clean}
+
+
+def _duration(item: dict[str, Any]) -> int:
+    duration = item.get("duration_ms", 350)
+    if type(duration) is not int or not 120 <= duration <= 1800:
+        raise ValueError("Duração do gesto fora do intervalo permitido.")
+    return duration
 
 
 def _task_context(
@@ -107,6 +157,7 @@ async def plan_agent_task(
     screen_context: str = "",
     completed_steps: list[str] | None = None,
     continuation: bool = False,
+    screen_image_base64: str | None = None,
 ) -> dict[str, Any]:
     user_context = _task_context(message, screen_context, completed_steps, continuation)
 
@@ -117,7 +168,11 @@ async def plan_agent_task(
             "model": settings.openrouter_model,
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_context},
+                {"role": "user", "content": (
+                    [{"type": "text", "text": user_context},
+                     {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + screen_image_base64}}]
+                    if screen_image_base64 else user_context
+                )},
             ],
             "temperature": 0,
             "response_format": {"type": "json_object"},
@@ -133,7 +188,7 @@ async def plan_agent_task(
             response.raise_for_status()
             data = response.json()
         raw = data["choices"][0]["message"]["content"]
-        return _extract_json(raw)
+        return _extract_json(raw, allow_visual_actions=bool(screen_image_base64))
 
     if provider == "gemini":
         if not settings.gemini_api_key or not settings.gemini_model:
@@ -143,7 +198,10 @@ async def plan_agent_task(
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload = {
             "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-            "contents": [{"role": "user", "parts": [{"text": user_context}]}],
+            "contents": [{"role": "user", "parts": (
+                [{"text": user_context}, {"inlineData": {"mimeType": "image/jpeg", "data": screen_image_base64}}]
+                if screen_image_base64 else [{"text": user_context}]
+            )}],
             "generationConfig": {
                 "temperature": 0,
                 "responseMimeType": "application/json",
@@ -155,6 +213,6 @@ async def plan_agent_task(
             response.raise_for_status()
             data = response.json()
         raw = "".join(part.get("text", "") for part in data["candidates"][0]["content"]["parts"])
-        return _extract_json(raw)
+        return _extract_json(raw, allow_visual_actions=bool(screen_image_base64))
 
     raise ValueError("Provedor de IA inválido.")
