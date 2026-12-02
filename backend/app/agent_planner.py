@@ -32,7 +32,10 @@ Fluxo:
 - Sem screen_context (primeira etapa), se o pedido exigir outro app, retorne apenas open_app. Não invente botões nem sequências de telas.
 - Com screen_context, examine os elementos atuais antes de agir. O screen_context lista os controles visíveis com índices [n]; ao tocar, copie um desses índices para element_index. Só use target quando o rótulo EXATO estiver visível e corresponder a um controle clicável.
 - Se o screen_context estiver vazio, incompleto, pertencer ao PHONE AI PRO ou não mostrar o controle necessário, não tente tocar: retorne {"steps":[]}.
-- Se houver screenshot marcado, use-o para compreender a disposição visual, mas só toque em índice/controle validado pela árvore de acessibilidade; não estime coordenadas para tap.
+- A observação pode incluir uma captura JPEG da tela com elementos numerados. Analise a imagem junto com screen_context: reconheça o aplicativo, a aba ativa, o teclado aberto, menus, ícones, posição dos controles e mudanças visuais. Não trate a imagem como texto nem ignore detalhes visuais relevantes.
+- Cruze a imagem com os elementos [n] da árvore de acessibilidade para escolher o controle correto. Use element_index somente quando o índice estiver presente no screen_context atual e o rótulo/posição visual forem coerentes. Se imagem e árvore divergirem, não toque; peça nova leitura retornando steps vazio.
+- A captura visual serve para entender a interface e planejar a próxima ação; a execução continua sendo feita pelo serviço Android com validação local. Não afirme que clicou só porque identificou um botão.
+- Para tap, nunca invente coordenadas: use apenas element_index ou target validado pela árvore. Coordenadas de screenshot são permitidas somente nos gestos visuais swipe/pinch/rotate/two_finger_swipe, com imagem atual disponível.
 - Depois de cada ação, a aplicação lerá novamente a tela e chamará você outra vez. Não tente prever telas futuras.
 - Se a tarefa já foi cumprida, retorne steps vazio.
 
