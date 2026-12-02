@@ -96,7 +96,7 @@ async def agent_plan(body: AgentPlanRequest):
             decoded = base64.b64decode(image_data, validate=True)
         except (binascii.Error, ValueError) as exc:
             raise HTTPException(status_code=422, detail="A captura visual não está em base64 válido.") from exc
-        if len(decoded) > 1_500_000 or not decoded.startswith(b"\\xff\\xd8\\xff"):
+        if len(decoded) > 1_500_000 or not decoded.startswith(b"\xff\xd8\xff"):
             raise HTTPException(status_code=422, detail="A captura deve ser JPEG válido de até 1,5 MB.")
     try:
         plan = await plan_agent_task(
