@@ -65,6 +65,14 @@ object FinancialAppGuard {
             return Decision(true, "Não foi possível verificar esta tela com segurança. A automação foi bloqueada.")
         }
 
+        // Social feeds can contain incidental words such as "Pix", "cartão" or "saldo"
+        // in posts, ads and bios. Do not classify the entire Instagram app as a bank.
+        // Sensitive controls remain protected independently by AgentActionPolicy and
+        // the accessibility service's blocked-action checks.
+        if (packageName?.trim()?.equals("com.instagram.android", ignoreCase = true) == true) {
+            return Decision(false)
+        }
+
         val screenText = visibleTexts.filterNotNull().joinToString(" ").take(16000)
         if (screenText.isBlank()) {
             return Decision(true, "Tela sem conteúdo verificável. A automação foi bloqueada por segurança.")
