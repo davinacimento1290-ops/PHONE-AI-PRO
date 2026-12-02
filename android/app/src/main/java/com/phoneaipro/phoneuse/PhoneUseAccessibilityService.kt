@@ -665,7 +665,16 @@ class PhoneUseAccessibilityService : AccessibilityService() {
 
             val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
             if (compressed.elements.isEmpty()) {
-                return SafeScreenSnapshot(false, reason = "A tela não contém controles visíveis que possam ser verificados.")
+                val busy = ScreenBusy.isBusy(snapshot) || ScreenBusy.isBlank(snapshot)
+                if (!busy) {
+                    return SafeScreenSnapshot(false, reason = "A tela não contém controles visíveis que possam ser verificados.")
+                }
+                return SafeScreenSnapshot(
+                    allowed = true,
+                    content = compressed.text.take(MAX_TEXT_LENGTH),
+                    busy = true,
+                    blank = ScreenBusy.isBlank(snapshot)
+                )
             }
             return SafeScreenSnapshot(
                 allowed = true,
