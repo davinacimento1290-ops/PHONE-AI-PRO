@@ -92,8 +92,18 @@ object TreeCompressor {
 
 
 
+    private val SEARCH_FIELD_WORDS = Regex("(?i)\\b(buscar|pesquisar|pesquisa|procurar|search|url|endere[cç]o|address|site)\\b")
+
+    private fun searchFieldLabel(n: UiNode): String? {
+        val hints = listOfNotNull(n.hint, n.contentDescription).filter { it.isNotBlank() }
+        hints.firstOrNull { SEARCH_FIELD_WORDS.containsMatchIn(it) }?.let { return it }
+        val identity = listOfNotNull(n.viewId, n.className).joinToString(" ")
+        if (n.editable && SEARCH_FIELD_WORDS.containsMatchIn(identity)) return "Campo de pesquisa"
+        return hints.firstOrNull()
+    }
+
     private fun ownText(n: UiNode): String? = if (n.editable || n.password) {
-        n.hint?.takeIf { it.isNotBlank() } ?: n.contentDescription?.takeIf { it.isNotBlank() }
+        searchFieldLabel(n)
     } else {
         n.text?.takeIf { it.isNotBlank() } ?: n.contentDescription?.takeIf { it.isNotBlank() }
     }
