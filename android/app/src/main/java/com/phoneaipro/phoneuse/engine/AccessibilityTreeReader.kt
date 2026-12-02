@@ -72,6 +72,10 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             }
         }
         val packageName = activePackage ?: firstAppPackage
+        // A floating application overlay may become the active non-app window while the
+        // underlying third-party application is still present and remains the safe target.
+        // Only classify the screen as system-owned when no application window was found.
+        val systemOnlyFront = packageName == null && activeIsSystem
         return ScreenSnapshot(
             packageName = packageName,
             displayWidth = displayWidth,
@@ -81,7 +85,7 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             density = density,
             systemWindowIds = systemIds,
             ownAppInFront = packageName == null && ownApp,
-            activeIsSystem = activePackage == null && activeIsSystem,
+            activeIsSystem = systemOnlyFront,
             truncated = budget.truncated,
         )
     }
