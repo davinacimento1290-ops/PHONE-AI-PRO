@@ -36,6 +36,26 @@ class FinancialAppGuardTest {
     }
 
     @Test
+    fun instagramFeedIsNotClassifiedAsFinancialByIncidentalPostText() {
+        val decision = FinancialAppGuard.inspect(
+            "com.instagram.android",
+            listOf("Pix", "saldo", "cartão", "publicação patrocinada"),
+            inspectionComplete = true
+        )
+        assertFalse(decision.blocked)
+    }
+
+    @Test
+    fun instagramStillRequiresCompleteScreenInspection() {
+        val decision = FinancialAppGuard.inspect(
+            "com.instagram.android",
+            emptyList(),
+            inspectionComplete = false
+        )
+        assertTrue(decision.blocked)
+    }
+
+    @Test
     fun safeTextOnVerifiedScreenIsAllowed() {
         assertFalse(
             FinancialAppGuard.inspect(
