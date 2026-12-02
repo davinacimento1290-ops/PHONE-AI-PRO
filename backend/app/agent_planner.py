@@ -15,7 +15,8 @@ Ações permitidas:
 - go_back: voltar uma tela.
 - go_home: ir à tela inicial.
 - tap: tocar em um controle visível; prefira element_index do screenshot numerado, ou target com o rótulo EXATO.
-- type_text: preencher SOMENTE um campo de busca/URL visível; exige target e text. Nunca enviar, submeter ou pressionar Enter.
+- type_text: preencher SOMENTE um campo de busca/URL visível; exige target e text. Nunca pressionar Enter.
+- Após preencher uma pesquisa solicitada pelo usuário, pode tocar SOMENTE em um botão visível e inequivocamente rotulado "Pesquisar", "Buscar" ou "Search". Isso vale apenas para executar a pesquisa solicitada; nunca toque em "Enviar", "Submit" ou em botões de outros formulários.
 - scroll: rolar uma lista visível; direction deve ser up ou down; target opcional.
 - swipe: deslizar; exige imagem visual e x1, y1, x2, y2 normalizados de 0 a 10000.
 - pinch: zoom; exige imagem visual, center_x, center_y e zoom_in booleano.
