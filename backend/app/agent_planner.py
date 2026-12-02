@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Any
 
 import httpx
@@ -44,6 +45,27 @@ Segurança obrigatória:
 - Se a ação necessária for arriscada, ambígua ou não estiver visível, retorne steps vazio.
 
 Use no máximo 1 etapa. reason deve ser curto e em português. Não inclua markdown nem chaves extras."""
+
+
+
+def _explicit_app_launch(
+    message: str,
+    screen_context: str,
+    completed_steps: list[str] | None,
+    continuation: bool,
+) -> dict[str, Any] | None:
+    """Resolve a clear first-step app-opening request without depending on model wording."""
+    if continuation or screen_context.strip() or completed_steps:
+        return None
+    normalized = re.sub(r"\\s+", " ", message.casefold()).strip()
+    launch = re.search(r"\\b(?:abra|abrir|abre|entre|entrar|acesse|acessar)\\b.{0,60}\\b(instagram)\\b", normalized)
+    if not launch:
+        return None
+    return {"steps": [{
+        "action": "open_app",
+        "app_name": "Instagram",
+        "reason": "Abrir o Instagram solicitado",
+    }]}
 
 
 def _extract_json(raw: str, allow_visual_actions: bool = False) -> dict[str, Any]:
@@ -164,6 +186,10 @@ async def plan_agent_task(
     screen_image_base64: str | None = None,
 ) -> dict[str, Any]:
     user_context = _task_context(message, screen_context, completed_steps, continuation)
+
+    direct_launch = _explicit_app_launch(message, screen_context, completed_steps, continuation)
+    if direct_launch is not None:
+        return direct_launch
 
     if provider == "openrouter":
         if not settings.openrouter_api_key or not settings.openrouter_model:
