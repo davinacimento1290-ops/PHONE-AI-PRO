@@ -83,6 +83,7 @@ class PhoneTaskEngine(private val context: Context) {
                 val value = action.text ?: return "ERRO: O plano não informou o texto de busca."
                 PhoneUseAccessibilityService.performSafeText(target, value)
             }
+            "submit_search" -> PhoneUseAccessibilityService.performSafeSearchSubmit()
             "scroll" -> {
                 val direction = action.direction ?: return "ERRO: Direção de rolagem ausente."
                 PhoneUseAccessibilityService.performSafeScroll(direction, action.target)
