@@ -14,7 +14,8 @@ class RepositoryAgentPlannerPort(
     private val provider: () -> String,
     private val apiBaseUrl: () -> String,
     private val resolveAppName: (String?, String) -> String?,
-    private val shareScreenWithModel: () -> Boolean = { false }
+    private val shareScreenWithModel: () -> Boolean = { false },
+    private val onVisualStatus: (String) -> Unit = {}
 ) : AgentPlannerPort {
     override suspend fun nextAction(
         goal: String,
@@ -22,9 +23,18 @@ class RepositoryAgentPlannerPort(
         completedSteps: List<String>,
         continuation: Boolean
     ): com.phoneaipro.AgentAction? {
-        val image = if (shareScreenWithModel() && screenContext.isNotBlank()) {
-            PhoneUseAccessibilityService.captureSafeScreenshot()
+        val visualEnabled = shareScreenWithModel()
+        val image = if (visualEnabled && screenContext.isNotBlank()) {
+            runCatching { PhoneUseAccessibilityService.captureSafeScreenshot() }.getOrNull()
         } else null
+        onVisualStatus(
+            when {
+                !visualEnabled -> "Visão por imagem desativada; usando leitura de acessibilidade."
+                screenContext.isBlank() -> "Aguardando uma tela legível antes da captura visual."
+                image != null -> "Captura visual da tela obtida e enviada ao modelo de IA."
+                else -> "Captura visual indisponível ou bloqueada; usando apenas leitura de acessibilidade."
+            }
+        )
         val planned = repository.planTask(
             message = goal,
             provider = provider(),
@@ -191,7 +201,8 @@ object PhoneAgentRuntime {
                     catalog.findSafeApp(modelName.orEmpty())?.label
                         ?: catalog.findSafeAppMentionedIn(goal)?.label
                 },
-                shareScreenWithModel = shareScreenWithModel
+                shareScreenWithModel = shareScreenWithModel,
+                onVisualStatus = onProgress
             ),
             screens = AccessibilityAgentScreenPort(),
             executor = AgentToolRegistry(modules),
