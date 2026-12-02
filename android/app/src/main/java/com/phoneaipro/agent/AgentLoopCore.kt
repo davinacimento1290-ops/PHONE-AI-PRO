@@ -206,6 +206,7 @@ class AgentLoopCore(
                 AgentApprovalDecision.STOP -> return result(AgentRunStatus.CANCELLED, records,
                     "Etapa recusada por você; nenhuma ação adicional foi executada.")
                 AgentApprovalDecision.REPLAN -> {
+                    completed += "O usuário pediu para trocar a etapa proposta. Não repita a ação recusada; escolha uma alternativa segura usando a mesma tela observada."
                     reportProgress("Você pediu para trocar a etapa. A IA está reavaliando a tela…")
                     continue
                 }
