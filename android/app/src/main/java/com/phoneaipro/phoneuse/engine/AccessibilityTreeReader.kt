@@ -230,7 +230,7 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
         const val OWN_PACKAGE = "com.phoneaipro"
 
         /** A read stops after this many nodes (the model is shown at most a few hundred elements). */
-        const val MAX_NODES = 3000
+        const val MAX_NODES = 5000
         private const val MAX_SEARCH_DEPTH = 60
     }
 }
