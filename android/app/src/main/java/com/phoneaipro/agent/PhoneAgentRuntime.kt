@@ -172,7 +172,8 @@ object PhoneAgentRuntime {
         provider: () -> String,
         apiBaseUrl: () -> String,
         requestApproval: suspend (com.phoneaipro.AgentAction, Int) -> Boolean,
-        shareScreenWithModel: () -> Boolean = { false }
+        shareScreenWithModel: () -> Boolean = { false },
+        onProgress: (String) -> Unit = {}
     ): AgentLoopCore {
         val modules = listOf(
             AppLaunchAgentModule(context),
@@ -196,7 +197,8 @@ object PhoneAgentRuntime {
             executor = AgentToolRegistry(modules),
             approvals = UiAgentApprovalPort(requestApproval),
             stop = FloatingAssistantStopPort(context),
-            settler = AndroidAgentUiSettlerPort()
+            settler = AndroidAgentUiSettlerPort(),
+            onProgress = onProgress
         )
     }
 }
