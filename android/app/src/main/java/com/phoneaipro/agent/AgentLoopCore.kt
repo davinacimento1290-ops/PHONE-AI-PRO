@@ -113,8 +113,20 @@ class AgentLoopCore(
 
         val records = mutableListOf<AgentStepRecord>()
         val completed = mutableListOf<String>()
-        var screen = AgentScreen(allowed = true)
-        var hasScreen = false
+        // Observe the current foreground app before planning. This lets the agent understand
+        // PHONE AI PRO itself and propose an approved Home/Back action to leave it.
+        reportProgress("Identificando o aplicativo e lendo a tela atual")
+        var screen = try {
+            screens.readFreshScreen()
+        } catch (error: Exception) {
+            return result(AgentRunStatus.FAILED, records,
+                error.message ?: "Falha ao identificar o aplicativo em primeiro plano.")
+        }
+        if (!screen.allowed || screen.busy || screen.blank || screen.content.isBlank()) {
+            return result(AgentRunStatus.BLOCKED, records,
+                screen.reason ?: "Não consegui identificar uma tela utilizável. Mantenha o aplicativo visível e a acessibilidade ativa.")
+        }
+        var hasScreen = true
         var repeatedScreenCount = 0
         var previousFingerprint: String? = null
         var initialEmptyPlanRecoveryAttempted = false
