@@ -62,8 +62,8 @@ def _explicit_app_launch(
     """Resolve a clear first-step app-opening request without depending on model wording."""
     if continuation or screen_context.strip() or completed_steps:
         return None
-    normalized = re.sub(r"\\s+", " ", message.casefold()).strip()
-    launch = re.search(r"\\b(?:abra|abrir|abre|entre|entrar|acesse|acessar)\\b.{0,60}\\b(instagram)\\b", normalized)
+    normalized = re.sub(r"\s+", " ", message.casefold()).strip()
+    launch = re.search(r"\b(?:abra|abrir|abre|entre|entrar|acesse|acessar|vá|vai)\b.{0,80}\b(instagram)\b", normalized)
     if not launch:
         return None
     return {"steps": [{
