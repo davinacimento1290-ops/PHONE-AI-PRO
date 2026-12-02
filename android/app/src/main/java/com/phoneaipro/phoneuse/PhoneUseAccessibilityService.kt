@@ -781,8 +781,17 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 return SafeScreenSnapshot(false, reason = "A árvore de acessibilidade não pôde ser lida.")
             }
 
-            if (snapshot.activeIsSystem || snapshot.packageName.isNullOrBlank()) {
-                return SafeScreenSnapshot(false, reason = "Não há uma tela de aplicativo externo verificável.")
+            if (snapshot.activeIsSystem) {
+                return SafeScreenSnapshot(
+                    false,
+                    reason = "O Android está exibindo uma janela do sistema; nenhuma ação foi executada."
+                )
+            }
+            if (snapshot.packageName.isNullOrBlank()) {
+                return SafeScreenSnapshot(
+                    false,
+                    reason = "Não foi possível identificar o aplicativo em primeiro plano; nenhuma ação foi executada."
+                )
             }
 
             val visibleTexts = ArrayList<CharSequence?>()
