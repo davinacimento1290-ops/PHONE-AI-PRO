@@ -46,6 +46,10 @@ class FloatingAssistantService : Service() {
         val status = (progress ?: task ?: "PHONE AI PRO ativo").take(180)
         statusHistory = if (progress != null) (statusHistory + status).takeLast(4) else listOf(status)
         overlay?.findViewById<TextView>(STATUS_ID)?.text = statusHistory.joinToString("\n") { "• $it" }
+        if (progress != null) {
+            approveButton?.visibility = View.GONE
+            denyButton?.visibility = View.GONE
+        }
         val tx = intent?.getIntExtra(EXTRA_TARGET_X, -1) ?: -1
         val ty = intent?.getIntExtra(EXTRA_TARGET_Y, -1) ?: -1
         if (tx >= 0 && ty >= 0) showTargetMarker(tx, ty, intent?.getStringExtra(EXTRA_TARGET_LABEL).orEmpty())
