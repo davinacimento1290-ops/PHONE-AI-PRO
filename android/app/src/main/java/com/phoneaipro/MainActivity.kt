@@ -51,7 +51,26 @@ class MainActivity : ComponentActivity() {
             "phone-ai-pro.db"
         ).build()
         val store = ChatStore(database.chatDao())
-        setContent { MaterialTheme { PhoneAIChat(store) } }
+        setContent {
+            val preferences = remember {
+                getSharedPreferences("phone_ai_pro_settings", Context.MODE_PRIVATE)
+            }
+            var darkMode by remember {
+                mutableStateOf(preferences.getBoolean("dark_mode", true))
+            }
+            MaterialTheme(
+                colorScheme = if (darkMode) darkColorScheme() else lightColorScheme()
+            ) {
+                PhoneAIChat(
+                    store = store,
+                    darkMode = darkMode,
+                    onDarkModeChange = { enabled ->
+                        darkMode = enabled
+                        preferences.edit().putBoolean("dark_mode", enabled).apply()
+                    }
+                )
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -62,7 +81,11 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PhoneAIChat(store: ChatStore) {
+private fun PhoneAIChat(
+    store: ChatStore,
+    darkMode: Boolean,
+    onDarkModeChange: (Boolean) -> Unit
+) {
     val assistant = remember { AssistantRepository() }
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current
@@ -139,10 +162,13 @@ private fun PhoneAIChat(store: ChatStore) {
             title = { Text("Autorizar tarefa no celular") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Autorize uma vez para executar as etapas permitidas desta tarefa. Primeira ação — etapa ${approval?.stepNumber ?: 0}:")
+                    Text("Confira esta etapa antes da execução — etapa ${approval?.stepNumber ?: 0}. A IA aguardará sua autorização antes de cada ação:")
                     Text(action?.reason.orEmpty(), style = MaterialTheme.typography.titleSmall)
                     action?.appName?.let { Text("Aplicativo: $it") }
                     action?.target?.let { Text("Controle/campo: $it") }
+                    action?.elementIndex?.let { Text("Elemento visual identificado: [$it]") }
+                    action?.text?.let { Text("Texto que será digitado: $it") }
+                    action?.direction?.let { Text("Direção: $it") }
                     action?.direction?.let { Text("Direção: $it") }
                     if (action?.action == "type_text") {
                         Text("Texto que será inserido: ${action.text.orEmpty()}")
@@ -194,6 +220,21 @@ private fun PhoneAIChat(store: ChatStore) {
             title = { Text("Configurações da IA") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Modo escuro")
+                            Text("Interface escura em todo o aplicativo. A escolha fica salva.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = darkMode,
+                            onCheckedChange = onDarkModeChange
+                        )
+                    }
+                    HorizontalDivider()
                     Text("Provedor de IA")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -221,7 +262,7 @@ private fun PhoneAIChat(store: ChatStore) {
                     HorizontalDivider()
                     Text("Proteção de tela", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "A IA pode abrir apps não financeiros, ler rótulos visíveis, tocar em controles identificados, preencher somente campos de busca e rolar listas. Você autoriza uma vez por tarefa. Senhas, envios, publicações, compras, exclusões e telas financeiras são bloqueados.",
+                        "A IA pode abrir apps não financeiros, ler a tela, localizar controles e executar ações permitidas. Cada etapa exige sua confirmação antes de tocar ou alterar a tela. Senhas, envios, publicações, compras, exclusões e telas financeiras continuam protegidos.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(
