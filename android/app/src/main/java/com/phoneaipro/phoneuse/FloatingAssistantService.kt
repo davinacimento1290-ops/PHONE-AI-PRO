@@ -17,6 +17,9 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.view.View
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.app.NotificationCompat
 
 /** User-visible foreground overlay for an explicitly approved task plan. */
@@ -25,6 +28,8 @@ class FloatingAssistantService : Service() {
     private var overlay: android.view.View? = null
     private var statusHistory: List<String> = listOf("PHONE AI PRO • Pronto")
     private var markerView: TextView? = null
+    private var approveButton: Button? = null
+    private var denyButton: Button? = null
     private val markerHandler = Handler(Looper.getMainLooper())
     private var clearMarker: Runnable? = null
 
@@ -44,7 +49,16 @@ class FloatingAssistantService : Service() {
         val tx = intent?.getIntExtra(EXTRA_TARGET_X, -1) ?: -1
         val ty = intent?.getIntExtra(EXTRA_TARGET_Y, -1) ?: -1
         if (tx >= 0 && ty >= 0) showTargetMarker(tx, ty, intent?.getStringExtra(EXTRA_TARGET_LABEL).orEmpty())
+        val approvalPrompt = intent?.getStringExtra(EXTRA_APPROVAL_PROMPT)
+        if (!approvalPrompt.isNullOrBlank()) showApprovalPrompt(approvalPrompt)
         return START_NOT_STICKY
+    }
+
+    private fun showApprovalPrompt(prompt: String) {
+        statusHistory = (statusHistory + prompt.take(150)).takeLast(4)
+        overlay?.findViewById<TextView>(STATUS_ID)?.text = statusHistory.joinToString("\n") { "• $it" }
+        approveButton?.visibility = View.VISIBLE
+        denyButton?.visibility = View.VISIBLE
     }
 
     private fun showTargetMarker(centerX: Int, centerY: Int, label: String) {
@@ -86,15 +100,41 @@ class FloatingAssistantService : Service() {
             textSize = 13f
             maxLines = 4
         }
+        val approve = Button(this).apply {
+            text = "Executar"
+            visibility = View.GONE
+            setOnClickListener {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(KEY_STEP_APPROVAL, 1).apply()
+                visibility = View.GONE
+                denyButton?.visibility = View.GONE
+                status.text = "Etapa autorizada por você."
+            }
+        }
+        val deny = Button(this).apply {
+            text = "Pular"
+            visibility = View.GONE
+            setOnClickListener {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(KEY_STEP_APPROVAL, 2).apply()
+                visibility = View.GONE
+                approveButton?.visibility = View.GONE
+                status.text = "Etapa recusada por você."
+            }
+        }
         val stop = Button(this).apply {
             text = "Parar"
             setOnClickListener {
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit().putBoolean(KEY_STOP, true).apply()
+                    .edit().putBoolean(KEY_STOP, true).putInt(KEY_STEP_APPROVAL, 2).apply()
                 stopSelf()
             }
         }
+        approveButton = approve
+        denyButton = deny
         panel.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
+        panel.addView(approve, LinearLayout.LayoutParams(-2, -2))
+        panel.addView(deny, LinearLayout.LayoutParams(-2, -2))
         panel.addView(stop, LinearLayout.LayoutParams(-2, -2))
         val type = if (Build.VERSION.SDK_INT >= 26) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -138,6 +178,8 @@ class FloatingAssistantService : Service() {
     override fun onDestroy() {
         overlay?.let { view -> runCatching { windowManager?.removeView(view) } }
         overlay = null
+        approveButton = null
+        denyButton = null
         clearMarker?.let(markerHandler::removeCallbacks)
         markerView?.let { view -> runCatching { windowManager?.removeView(view) } }
         markerView = null
@@ -155,6 +197,8 @@ class FloatingAssistantService : Service() {
         private const val EXTRA_TARGET_X = "target_x"
         private const val EXTRA_TARGET_Y = "target_y"
         private const val EXTRA_TARGET_LABEL = "target_label"
+        private const val EXTRA_APPROVAL_PROMPT = "approval_prompt"
+        private const val KEY_STEP_APPROVAL = "step_approval"
         private const val PREFS = "phone_ai_pro_agent"
         private const val KEY_STOP = "stop_requested"
         private const val STATUS_ID = 0x504149
@@ -186,6 +230,27 @@ class FloatingAssistantService : Service() {
             val intent = Intent(context, FloatingAssistantService::class.java)
                 .putExtra(EXTRA_TARGET_X, x).putExtra(EXTRA_TARGET_Y, y).putExtra(EXTRA_TARGET_LABEL, label.take(80))
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        }
+
+        suspend fun requestStepApproval(context: Context, prompt: String): Boolean {
+            if (!Settings.canDrawOverlays(context)) return false
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs.edit().putInt(KEY_STEP_APPROVAL, 0).apply()
+            val intent = Intent(context, FloatingAssistantService::class.java)
+                .putExtra(EXTRA_APPROVAL_PROMPT, prompt.take(150))
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+            val approved = withTimeoutOrNull(120_000L) {
+                while (!isStopRequested(context)) {
+                    when (prefs.getInt(KEY_STEP_APPROVAL, 0)) {
+                        1 -> return@withTimeoutOrNull true
+                        2 -> return@withTimeoutOrNull false
+                    }
+                    delay(120L)
+                }
+                false
+            } ?: false
+            prefs.edit().putInt(KEY_STEP_APPROVAL, 0).apply()
+            return approved && !isStopRequested(context)
         }
 
         fun stop(context: Context) {
