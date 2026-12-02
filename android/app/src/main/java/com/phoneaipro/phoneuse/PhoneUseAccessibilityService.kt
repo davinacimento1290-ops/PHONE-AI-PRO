@@ -454,12 +454,23 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         lineTo(stroke.x2.toFloat(), stroke.y2.toFloat())
     }
 
+    private fun normalizedX(value: Int): Int {
+        val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        return ((value.coerceIn(0, 10000) / 10000.0) * (width - 1)).toInt()
+    }
+
+    private fun normalizedY(value: Int): Int {
+        val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        return ((value.coerceIn(0, 10000) / 10000.0) * (height - 1)).toInt()
+    }
+
     private fun safeSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String {
         if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
         return safeGesture {
             val e = gestureEdges()
             val stroke = EdgeGuard.keepOff(
-                EdgeGuard.Stroke(x1, y1, x2, y2), e.width, e.height, e.side, e.top, e.bottom
+                EdgeGuard.Stroke(normalizedX(x1), normalizedY(y1), normalizedX(x2), normalizedY(y2)),
+                e.width, e.height, e.side, e.top, e.bottom
             )
             GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(gesturePath(stroke), 0, durationMs))
@@ -471,7 +482,9 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
         return safeGesture {
             val e = gestureEdges()
-            val (a, b) = EdgeGuard.pinch(x, y, zoomIn, e.width, e.height, e.side, e.top, e.bottom)
+            val (a, b) = EdgeGuard.pinch(
+                normalizedX(x), normalizedY(y), zoomIn, e.width, e.height, e.side, e.top, e.bottom
+            )
             GestureDescription.Builder()
                 .addStroke(GestureDescription.StrokeDescription(gesturePath(a), 0, durationMs))
                 .addStroke(GestureDescription.StrokeDescription(gesturePath(b), 0, durationMs))
@@ -483,7 +496,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
         return safeGesture {
             val e = gestureEdges()
-            val plan = e.rotate(x, y, degrees) ?: return@safeGesture null
+            val plan = e.rotate(normalizedX(x), normalizedY(y), degrees) ?: return@safeGesture null
             fun arc(startAngle: Float) = Path().apply {
                 addArc(
                     (plan.cx - plan.radius).toFloat(), (plan.cy - plan.radius).toFloat(),
@@ -502,7 +515,9 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
         return safeGesture {
             val e = gestureEdges()
-            val plan = e.twoFingerSwipe(x1, y1, x2, y2) ?: return@safeGesture null
+            val plan = e.twoFingerSwipe(
+                normalizedX(x1), normalizedY(y1), normalizedX(x2), normalizedY(y2)
+            ) ?: return@safeGesture null
             fun path(offset: Int) = gesturePath(
                 EdgeGuard.keepOff(
                     EdgeGuard.Stroke(
