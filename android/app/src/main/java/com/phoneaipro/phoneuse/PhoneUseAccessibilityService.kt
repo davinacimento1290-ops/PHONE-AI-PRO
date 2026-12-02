@@ -774,9 +774,6 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 return SafeScreenSnapshot(false, reason = "A árvore de acessibilidade não pôde ser lida.")
             }
 
-            if (snapshot.truncated) {
-                return SafeScreenSnapshot(false, reason = "A tela é grande ou lenta demais para uma leitura completa; por segurança, a ação foi bloqueada.")
-            }
             if (snapshot.activeIsSystem || snapshot.packageName.isNullOrBlank()) {
                 return SafeScreenSnapshot(false, reason = "Não há uma tela de aplicativo externo verificável.")
             }
@@ -812,13 +809,18 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
             val appIdentity = "Aplicativo em primeiro plano (pacote Android): ${snapshot.packageName}\n"
             val screenContext = (appIdentity + compressed.text).take(MAX_TEXT_LENGTH)
-            if (compressed.elements.isEmpty()) {
-                // Do not classify a game frame as an empty/unsafe screen merely because
-                // its rendered controls are not represented in the accessibility tree.
-                // The planner will receive a fresh screenshot; local action guards remain.
+            if (compressed.elements.isEmpty() || snapshot.truncated) {
+                // Canvas/OpenGL/Vulkan apps and large accessibility trees may not expose
+                // every control. Permit visual observation for a verified non-financial
+                // package, but never fabricate accessibility targets or coordinate taps.
+                val observation = if (snapshot.truncated) {
+                    "Árvore de acessibilidade parcial; usar captura visual atual."
+                } else {
+                    "Interface visual sem elementos de acessibilidade; analisar captura de tela."
+                }
                 return SafeScreenSnapshot(
                     allowed = true,
-                    content = screenContext + "Interface visual sem elementos de acessibilidade; analisar captura de tela.",
+                    content = screenContext + observation,
                     busy = false,
                     blank = false
                 )
