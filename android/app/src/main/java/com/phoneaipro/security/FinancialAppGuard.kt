@@ -17,15 +17,18 @@ object FinancialAppGuard {
         "clear", "binance", "coinbase", "mercadopago"
     )
 
+    // Screen-text heuristics require explicit transaction context. Generic words
+    // (Pix, balance, card, payment) often appear in social posts, ads and news.
     private val financialScreenPatterns = listOf(
-        Regex("""(?i)\bpix\b"""),
-        Regex("""(?i)\b(transfer(ência|ências|encias)?|transferir|transfira|ted|doc)\b"""),
-        Regex("""(?i)\b(saldo|extrato|fatura|boleto|comprovante)\b"""),
-        Regex("""(?i)\b(cartão|cartao|crédito|credito|débito|debito)\b"""),
-        Regex("""(?i)\b(pagamento|pagar|pagando|receber|enviar dinheiro)\b"""),
-        Regex("""(?i)\b(investimento|investir|ações|acoes|corretora|criptomoeda|cripto)\b"""),
-        Regex("""(?i)\b(chave pix|código de barras|codigo de barras)\b"""),
-        Regex("""(?i)\b(agência|agencia|número da conta|numero da conta)\b""")
+        Regex("""(?i)\\b(fazer|realizar|enviar|confirmar|concluir)\\s+(um\\s+)?pix\\b"""),
+        Regex("""(?i)\\b(transferir|transferência|transferencia)\\s+(dinheiro|valor|para)\\b"""),
+        Regex("""(?i)\\b(enviar|transferir)\\s+dinheiro\\b"""),
+        Regex("""(?i)\\b(confirmar|concluir|autorizar)\\s+(o\\s+)?pagamento\\b"""),
+        Regex("""(?i)\\b(pagar|quitar)\\s+(um\\s+)?(boleto|fatura)\\b"""),
+        Regex("""(?i)\\b(digite|informe)\\s+(sua\\s+)?senha\\s+(do\\s+)?(banco|cartão|cartao|conta)\\b"""),
+        Regex("""(?i)\\bchave\\s+pix\\s*[:：]"""),
+        Regex("""(?i)\\bcódigo\\s+de\\s+barras\\s+(do\\s+)?boleto\\b"""),
+        Regex("""(?i)\\b(número|numero)\\s+da\\s+conta\\s*[:：]""")
     )
 
     private val exactFinancialPackages = setOf(
@@ -65,13 +68,9 @@ object FinancialAppGuard {
             return Decision(true, "Não foi possível verificar esta tela com segurança. A automação foi bloqueada.")
         }
 
-        // Social feeds can contain incidental words such as "Pix", "cartão" or "saldo"
-        // in posts, ads and bios. Do not classify the entire Instagram app as a bank.
-        // Sensitive controls remain protected independently by AgentActionPolicy and
-        // the accessibility service's blocked-action checks.
-        if (packageName?.trim()?.equals("com.instagram.android", ignoreCase = true) == true) {
-            return Decision(false)
-        }
+        // Do not classify a whole non-financial app from incidental finance vocabulary.
+        // Explicit transaction phrases remain blocked below; known financial packages
+        // are denied above, and sensitive control labels are checked at action time.
 
         val screenText = visibleTexts.filterNotNull().joinToString(" ").take(16000)
         if (screenText.isBlank()) {
