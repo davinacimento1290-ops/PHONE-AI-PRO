@@ -107,7 +107,7 @@ class AgentLoopCoreTest {
         assertEquals(1, approvals.calls)
         assertEquals(1, executor.calls)
         assertEquals("Tela inicial", planner.contexts.first())
-        assertEquals("Tela inicial", planner.contexts.last())
+        assertEquals("Tela após voltar", planner.contexts.last())
     }
 
     @Test fun asksForApprovalBeforeEveryStepInMultiStepTask() = runBlocking {
@@ -169,7 +169,10 @@ class AgentLoopCoreTest {
     @Test fun stopsWhenExecutorFails() = runBlocking {
         val executor = FakeExecutor(false)
         val loop = AgentLoopCore(
-            FakePlanner(mutableListOf(action())), FakeScreens(mutableListOf()),
+            FakePlanner(mutableListOf(action(), null)), FakeScreens(mutableListOf(
+                AgentScreen(true, "Tela inicial", "screen-1"),
+                AgentScreen(true, "Tela após tentativa", "screen-2")
+            )),
             executor, FakeApproval(), FakeStop(), FakeSettler()
         )
 
