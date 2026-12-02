@@ -277,6 +277,11 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             if (labels(selected).any { BLOCKED_TAP_WORDS.containsMatchIn(it) }) {
                 return "ERRO: O rótulo real do controle indica uma ação sensível; o toque foi bloqueado."
             }
+            val targetBounds = android.graphics.Rect()
+            selected.getBoundsInScreen(targetBounds)
+            FloatingAssistantService.showTarget(
+                this, targetBounds.centerX(), targetBounds.centerY(), target
+            )
             return if (clickNodeOrParent(selected)) "OK: Toque realizado em '$target'."
             else "ERRO: O Android recusou o toque em '$target'."
         } finally {
@@ -325,6 +330,11 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 liveLabels.any { BLOCKED_TAP_WORDS.containsMatchIn(it) } ||
                 !hasClickableAncestor(live)
             ) return "ERRO: O controle atual mudou ou não corresponde ao elemento numerado."
+            val targetBounds = android.graphics.Rect()
+            live.getBoundsInScreen(targetBounds)
+            FloatingAssistantService.showTarget(
+                this, targetBounds.centerX(), targetBounds.centerY(), "Elemento [$index]: $label"
+            )
             return if (clickNodeOrParent(live)) "OK: Toque realizado no elemento [$index]."
             else "ERRO: O Android recusou o toque no elemento [$index]."
         } finally {
