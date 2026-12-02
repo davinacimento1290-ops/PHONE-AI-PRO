@@ -129,6 +129,7 @@ class AgentLoopCore(
         var hasScreen = true
         var repeatedScreenCount = 0
         var previousFingerprint: String? = null
+        var hadExecutionFailure = false
         var initialEmptyPlanRecoveryAttempted = false
         var planningAttempts = 0
 
@@ -191,6 +192,9 @@ class AgentLoopCore(
                         AgentRunStatus.FAILED, emptyList(),
                         "A IA não encontrou uma ação segura nesta tela. Nenhuma tarefa foi executada. Confira se o aplicativo está aberto e se a acessibilidade está ativa."
                     )
+                } else if (hadExecutionFailure) {
+                    result(AgentRunStatus.FAILED, records,
+                        "A última etapa falhou e a IA não encontrou uma alternativa verificável. A tarefa não foi concluída.")
                 } else {
                     result(AgentRunStatus.COMPLETED, records, "A IA não encontrou outra etapa necessária após as ações executadas.")
                 }
@@ -239,6 +243,7 @@ class AgentLoopCore(
             }
             val before = screen.fingerprint.takeIf { hasScreen && it.isNotBlank() }
             if (!execution.succeeded) {
+                hadExecutionFailure = true
                 // Never replay a failed physical action blindly: observe the device again and let
                 // the planner decide from the new state.
                 reportProgress("Aguardando o tempo configurado antes de conferir a tela")
@@ -268,6 +273,7 @@ class AgentLoopCore(
                 continue
             }
 
+            hadExecutionFailure = false
             if (execution.terminal) {
                 records += record(records.size + 1, action, safeResult(action, execution.message), before, null)
                 return result(AgentRunStatus.COMPLETED, records, safeResult(action, execution.message))
