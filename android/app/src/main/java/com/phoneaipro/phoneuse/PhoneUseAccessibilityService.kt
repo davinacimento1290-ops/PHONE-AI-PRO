@@ -383,11 +383,17 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val inspection = inspectActiveScreen() ?: return null
         try {
-            if (!inspection.complete) return null
-            val decision = FinancialAppGuard.inspect(
-                inspection.packageName, inspection.visibleTexts, inspectionComplete = true
-            )
-            if (decision.blocked) return null
+            // Screenshot eligibility is based on the verified foreground package, not on
+            // whether the game publishes accessibility labels. Preserve text-based financial
+            // detection when text exists; never capture known financial packages.
+            val packageDecision = FinancialAppGuard.inspectPackage(inspection.packageName)
+            if (packageDecision.blocked) return null
+            if (inspection.visibleTexts.any { !it.isNullOrBlank() }) {
+                val textDecision = FinancialAppGuard.inspect(
+                    inspection.packageName, inspection.visibleTexts, inspectionComplete = inspection.complete
+                )
+                if (textDecision.blocked) return null
+            }
         } finally {
             inspection.recycle()
         }
@@ -400,8 +406,8 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 AccessibilityTreeReader.MAX_NODES
             )
         }.getOrNull() ?: return null
-        if (snapshot.truncated || snapshot.activeIsSystem ||
-            snapshot.packageName.isNullOrBlank()
+        if (snapshot.activeIsSystem || snapshot.packageName.isNullOrBlank() ||
+            FinancialAppGuard.inspectPackage(snapshot.packageName).blocked
         ) return null
 
         val safeTexts = ArrayList<CharSequence?>()
@@ -413,7 +419,9 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             node.children.forEach(::collect)
         }
         snapshot.roots.forEach(::collect)
-        if (FinancialAppGuard.inspect(snapshot.packageName, safeTexts, inspectionComplete = true).blocked) return null
+        if (safeTexts.any { !it.isNullOrBlank() } &&
+            FinancialAppGuard.inspect(snapshot.packageName, safeTexts, inspectionComplete = true).blocked
+        ) return null
 
         val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
         val marks = compressed.elements.entries.take(MAX_SCREEN_MARKS).map { (index, node) ->
@@ -484,11 +492,21 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         val inspection = inspectActiveScreen()
             ?: return "ERRO: Não foi possível verificar a tela antes do gesto."
         try {
-            if (!inspection.complete) return "ERRO: A tela está incompleta; gesto cancelado."
-            val decision = FinancialAppGuard.inspect(
-                inspection.packageName, inspection.visibleTexts, inspectionComplete = true
-            )
-            if (decision.blocked) return "ERRO: " + (decision.reason ?: "Gesto bloqueado pela proteção.")
+            if (!inspection.complete) return "ERRO: A identificação do aplicativo está incompleta; gesto cancelado."
+            val packageDecision = FinancialAppGuard.inspectPackage(inspection.packageName)
+            if (packageDecision.blocked) {
+                return "ERRO: " + (packageDecision.reason ?: "Gesto bloqueado pela proteção.")
+            }
+            // Canvas-based games may have no accessible labels. Permit only user-approved
+            // visual gestures in a verified non-financial app; retain transaction-text checks.
+            if (inspection.visibleTexts.any { !it.isNullOrBlank() }) {
+                val textDecision = FinancialAppGuard.inspect(
+                    inspection.packageName, inspection.visibleTexts, inspectionComplete = true
+                )
+                if (textDecision.blocked) {
+                    return "ERRO: " + (textDecision.reason ?: "Gesto bloqueado pela proteção.")
+                }
+            }
             val gesture = block() ?: return "ERRO: Coordenadas ou limites do gesto inválidos."
             return suspendCancellableCoroutine { continuation ->
                 val accepted = dispatchGesture(
@@ -773,35 +791,43 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             }
             snapshot.roots.forEach(::collectSafeText)
 
-            val decision = FinancialAppGuard.inspect(
-                snapshot.packageName,
-                visibleTexts,
-                inspectionComplete = true
-            )
-            if (decision.blocked) {
-                return SafeScreenSnapshot(false, reason = decision.reason)
+            val packageDecision = FinancialAppGuard.inspectPackage(snapshot.packageName)
+            if (packageDecision.blocked) {
+                return SafeScreenSnapshot(false, reason = packageDecision.reason)
+            }
+            // Games often render their entire interface in OpenGL/Vulkan and expose no
+            // accessibility text. A verified non-financial package is still eligible for
+            // visual observation; keep text-based financial checks whenever text exists.
+            if (visibleTexts.any { !it.isNullOrBlank() }) {
+                val textDecision = FinancialAppGuard.inspect(
+                    snapshot.packageName,
+                    visibleTexts,
+                    inspectionComplete = true
+                )
+                if (textDecision.blocked) {
+                    return SafeScreenSnapshot(false, reason = textDecision.reason)
+                }
             }
 
             val compressed = TreeCompressor.compress(snapshot, maxElements = MAX_SCREEN_ELEMENTS)
             val appIdentity = "Aplicativo em primeiro plano (pacote Android): ${snapshot.packageName}\n"
             val screenContext = (appIdentity + compressed.text).take(MAX_TEXT_LENGTH)
             if (compressed.elements.isEmpty()) {
-                val busy = ScreenBusy.isBusy(snapshot) || ScreenBusy.isBlank(snapshot)
-                if (!busy) {
-                    return SafeScreenSnapshot(false, reason = "A tela não contém controles visíveis que possam ser verificados.")
-                }
+                // Do not classify a game frame as an empty/unsafe screen merely because
+                // its rendered controls are not represented in the accessibility tree.
+                // The planner will receive a fresh screenshot; local action guards remain.
                 return SafeScreenSnapshot(
                     allowed = true,
-                    content = screenContext,
-                    busy = true,
-                    blank = ScreenBusy.isBlank(snapshot)
+                    content = screenContext + "Interface visual sem elementos de acessibilidade; analisar captura de tela.",
+                    busy = false,
+                    blank = false
                 )
             }
             return SafeScreenSnapshot(
                 allowed = true,
                 content = screenContext,
-                busy = ScreenBusy.isBusy(snapshot),
-                blank = ScreenBusy.isBlank(snapshot)
+                busy = false,
+                blank = false
             )
         }
 
