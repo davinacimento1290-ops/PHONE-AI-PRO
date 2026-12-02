@@ -74,8 +74,8 @@ class FloatingAssistantService : Service() {
             x = (centerX - size / 2).coerceAtLeast(0)
             y = (centerY - size / 2).coerceAtLeast(0)
         }
-        val marker = markerView ?: TextView(this).apply { text = "🔴"; textSize = 30f; gravity = Gravity.CENTER }.also {
-            runCatching { manager.addView(it, params) }.onSuccess { markerView = it }
+        val marker = markerView ?: TextView(this).apply { text = "🔴"; textSize = 30f; gravity = Gravity.CENTER }.also { view ->
+            runCatching { manager.addView(view, params) }.onSuccess { markerView = view }
         }
         if (markerView === marker) runCatching { manager.updateViewLayout(marker, params) }
         if (label.isNotBlank()) {
