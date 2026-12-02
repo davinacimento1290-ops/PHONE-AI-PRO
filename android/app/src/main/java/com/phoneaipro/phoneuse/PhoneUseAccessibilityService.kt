@@ -238,6 +238,31 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         return false
     }
 
+    /** A compressed button label can come from its child TextView, not the clickable parent. */
+    private fun hasMatchingDescendantLabel(
+        node: AccessibilityNodeInfo,
+        expected: String,
+        depth: Int = 0
+    ): Boolean {
+        val wanted = normalize(expected)
+        if (wanted.isBlank() || depth > MAX_PARENT_DEPTH) return false
+        if (labels(node).any { actual ->
+            val normalized = normalize(actual)
+            normalized == wanted || (normalized.isNotBlank() && wanted.contains(normalized))
+        }) return true
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val found = try {
+                child.isVisibleToUser && !child.isPassword &&
+                    hasMatchingDescendantLabel(child, expected, depth + 1)
+            } finally {
+                runCatching { child.recycle() }
+            }
+            if (found) return true
+        }
+        return false
+    }
+
     private fun clickNodeOrParent(node: AccessibilityNodeInfo): Boolean {
         if (node.isClickable) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         var parent = node.parent ?: return false
@@ -326,7 +351,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         try {
             val liveLabels = labels(live)
             if (!live.isVisibleToUser || live.isPassword ||
-                liveLabels.none { normalize(it) == normalize(label) } ||
+                !hasMatchingDescendantLabel(live, label) ||
                 liveLabels.any { BLOCKED_TAP_WORDS.containsMatchIn(it) } ||
                 !hasClickableAncestor(live)
             ) return "ERRO: O controle atual mudou ou não corresponde ao elemento numerado."
@@ -448,7 +473,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun safeGesture(block: () -> GestureDescription?): String {
+    private suspend fun safeGesture(block: () -> GestureDescription?): String {
         val inspection = inspectActiveScreen()
             ?: return "ERRO: Não foi possível verificar a tela antes do gesto."
         try {
@@ -458,10 +483,23 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             )
             if (decision.blocked) return "ERRO: " + (decision.reason ?: "Gesto bloqueado pela proteção.")
             val gesture = block() ?: return "ERRO: Coordenadas ou limites do gesto inválidos."
-            return if (dispatchGesture(gesture, null, null)) {
-                "OK: Gesto enviado ao Android."
-            } else {
-                "ERRO: O Android recusou o gesto."
+            return suspendCancellableCoroutine { continuation ->
+                val accepted = dispatchGesture(
+                    gesture,
+                    object : GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            if (continuation.isActive) continuation.resume("OK: Gesto concluído pelo Android.")
+                        }
+
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            if (continuation.isActive) continuation.resume("ERRO: O Android cancelou o gesto antes da conclusão.")
+                        }
+                    },
+                    null
+                )
+                if (!accepted && continuation.isActive) {
+                    continuation.resume("ERRO: O Android recusou o gesto.")
+                }
             }
         } catch (_: Exception) {
             return "ERRO: Não foi possível executar o gesto."
@@ -494,7 +532,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         return ((value.coerceIn(0, 10000) / 10000.0) * (height - 1)).toInt()
     }
 
-    private fun safeSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String {
+    private suspend fun safeSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String {
         if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
         return safeGesture {
             val e = gestureEdges()
@@ -508,7 +546,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun safePinch(x: Int, y: Int, zoomIn: Boolean, durationMs: Long): String {
+    private suspend fun safePinch(x: Int, y: Int, zoomIn: Boolean, durationMs: Long): String {
         if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
         return safeGesture {
             val e = gestureEdges()
@@ -522,7 +560,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun safeRotate(x: Int, y: Int, degrees: Int, durationMs: Long): String {
+    private suspend fun safeRotate(x: Int, y: Int, degrees: Int, durationMs: Long): String {
         if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
         return safeGesture {
             val e = gestureEdges()
@@ -541,7 +579,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun safeTwoFingerSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String {
+    private suspend fun safeTwoFingerSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String {
         if (durationMs !in MIN_GESTURE_MS..MAX_GESTURE_MS) return "ERRO: Duração do gesto inválida."
         return safeGesture {
             val e = gestureEdges()
@@ -770,19 +808,19 @@ class PhoneUseAccessibilityService : AccessibilityService() {
         suspend fun captureSafeScreenshot(): ByteArray? =
             activeService?.get()?.captureMarkedScreenshot()
 
-        fun performSafeSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
+        suspend fun performSafeSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
             activeService?.get()?.safeSwipe(x1, y1, x2, y2, durationMs)
                 ?: "ERRO: Serviço de acessibilidade indisponível."
 
-        fun performSafePinch(x: Int, y: Int, zoomIn: Boolean, durationMs: Long): String =
+        suspend fun performSafePinch(x: Int, y: Int, zoomIn: Boolean, durationMs: Long): String =
             activeService?.get()?.safePinch(x, y, zoomIn, durationMs)
                 ?: "ERRO: Serviço de acessibilidade indisponível."
 
-        fun performSafeRotate(x: Int, y: Int, degrees: Int, durationMs: Long): String =
+        suspend fun performSafeRotate(x: Int, y: Int, degrees: Int, durationMs: Long): String =
             activeService?.get()?.safeRotate(x, y, degrees, durationMs)
                 ?: "ERRO: Serviço de acessibilidade indisponível."
 
-        fun performSafeTwoFingerSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
+        suspend fun performSafeTwoFingerSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
             activeService?.get()?.safeTwoFingerSwipe(x1, y1, x2, y2, durationMs)
                 ?: "ERRO: Serviço de acessibilidade indisponível."
 

@@ -19,7 +19,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.View
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.app.NotificationCompat
 
 /** User-visible foreground overlay for an explicitly approved task plan. */
@@ -243,16 +242,17 @@ class FloatingAssistantService : Service() {
             val intent = Intent(context, FloatingAssistantService::class.java)
                 .putExtra(EXTRA_APPROVAL_PROMPT, prompt.take(150))
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
-            val approved = withTimeoutOrNull(120_000L) {
-                while (!isStopRequested(context)) {
-                    when (prefs.getInt(KEY_STEP_APPROVAL, 0)) {
-                        1 -> return@withTimeoutOrNull true
-                        2 -> return@withTimeoutOrNull false
-                    }
-                    delay(120L)
+            // Approval does not expire while the user is reading the proposed action.
+            // The Parar control, refusal button and coroutine cancellation remain available.
+            var approved = false
+            var decided = false
+            while (!decided && !isStopRequested(context)) {
+                when (prefs.getInt(KEY_STEP_APPROVAL, 0)) {
+                    1 -> { approved = true; decided = true }
+                    2 -> { approved = false; decided = true }
+                    else -> delay(120L)
                 }
-                false
-            } ?: false
+            }
             prefs.edit().putInt(KEY_STEP_APPROVAL, 0).apply()
             return approved && !isStopRequested(context)
         }

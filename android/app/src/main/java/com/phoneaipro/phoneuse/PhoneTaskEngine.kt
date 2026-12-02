@@ -38,7 +38,7 @@ class PhoneTaskEngine(private val context: Context) {
         return TaskParseResult.Ready(PhoneTask.OpenApp(app), "Abrir ${app.label}?")
     }
 
-    fun executeAgentAction(action: AgentAction, stepNumber: Int, totalSteps: Int): String {
+    suspend fun executeAgentAction(action: AgentAction, stepNumber: Int, totalSteps: Int): String {
         if (FloatingAssistantService.isStopRequested(context)) return "ERRO: Tarefa cancelada."
         if (!Settings.canDrawOverlays(context)) {
             context.startActivity(
