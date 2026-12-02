@@ -95,7 +95,7 @@ private fun PhoneAIChat(
     var apiBaseUrl by remember { mutableStateOf(preferences.getString("api_base_url", BuildConfig.API_BASE_URL).orEmpty()) }
     var shareScreenWithModel by remember { mutableStateOf(preferences.getBoolean("share_screen_with_model", true)) }
     var postActionWaitSeconds by remember {
-        mutableIntStateOf(preferences.getInt("post_action_wait_seconds", 3).coerceIn(0, 30))
+        mutableStateOf(preferences.getInt("post_action_wait_seconds", 3).coerceIn(0, 30))
     }
     var settingsOpen by remember { mutableStateOf(false) }
     var voiceModeEnabled by remember { mutableStateOf(preferences.getBoolean("voice_mode_enabled", false)) }
