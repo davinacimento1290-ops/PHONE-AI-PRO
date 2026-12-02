@@ -141,7 +141,14 @@ class AgentLoopCore(
                     AgentRunStatus.FAILED, records,
                     error.message ?: "O planejador falhou."
                 )
-            } ?: return result(AgentRunStatus.COMPLETED, records, "O planejador concluiu a tarefa.")
+            } ?: return if (records.isEmpty()) {
+                result(
+                    AgentRunStatus.FAILED, emptyList(),
+                    "A IA terminou o planejamento, mas não identificou nenhuma ação executável. Nenhuma tarefa foi realizada. Tente descrever o aplicativo e a ação desejada com mais detalhes."
+                )
+            } else {
+                result(AgentRunStatus.COMPLETED, records, "A IA não encontrou outra etapa necessária após as ações executadas.")
+            }
 
             reportProgress("Plano: ${describeAction(action)}")
             val validationError = AgentActionPolicy.validate(action)
