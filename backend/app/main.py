@@ -28,7 +28,7 @@ class MessageResponse(BaseModel):
     reply: str
 
 class AgentPlanStep(BaseModel):
-    action: Literal["open_app", "go_home", "go_back", "tap", "type_text", "scroll",
+    action: Literal["open_app", "go_home", "go_back", "tap", "type_text", "submit_search", "scroll",
                     "swipe", "pinch", "rotate", "two_finger_swipe"]
     reason: str = Field(max_length=120)
     app_name: str | None = Field(default=None, max_length=80)
