@@ -53,11 +53,14 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
                 if (isApp) ownApp = true
                 continue
             }
-            if (w.isActive && activePackage == null) {
+            // Prefer the active application window, not a transient system/overlay window.
+            // Floating assistant windows can become "active" while the underlying app is still
+            // the real interaction target. The own-package overlay was already excluded above.
+            if (isApp && w.isActive && activePackage == null) {
                 activePackage = pkg
-                activeIsSystem = w.type != AccessibilityWindowInfo.TYPE_APPLICATION
             }
             if (isApp && firstAppPackage == null) firstAppPackage = pkg
+            if (w.isActive && !isApp) activeIsSystem = true
             val above = covers.filter { it.first > w.layer }.flatMap { it.second }
             val node = convert(root, w.id, emptyList(), above, displayWidth, displayHeight, budget)
             // App windows first (keeping their order), then system windows such as the status bar.
@@ -78,7 +81,7 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             density = density,
             systemWindowIds = systemIds,
             ownAppInFront = packageName == null && ownApp,
-            activeIsSystem = activeIsSystem,
+            activeIsSystem = activePackage == null && activeIsSystem,
             truncated = budget.truncated,
         )
     }
