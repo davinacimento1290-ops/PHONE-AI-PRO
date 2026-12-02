@@ -109,7 +109,14 @@ class PhoneUseAccessibilityService : AccessibilityService() {
      * are deliberately omitted from the screen context; only their hint/label is exposed.
      */
     private fun inspectActiveScreen(): Inspection? {
-        val root = rootInActiveWindow ?: return null
+        // Prefer the real application window over the PHONE AI PRO floating overlay.
+        // rootInActiveWindow can point at the overlay and falsely hide the app underneath.
+        val appWindow = windows.firstOrNull {
+            it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
+        } ?: windows.firstOrNull {
+            it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+        }
+        val root = appWindow?.root ?: rootInActiveWindow ?: return null
         val packageName = root.packageName?.toString().orEmpty()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         val nodes = ArrayList<AccessibilityNodeInfo>()
@@ -325,7 +332,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 AccessibilityTreeReader.MAX_NODES
             )
         }.getOrNull() ?: return "ERRO: Não foi possível reconstruir a tela."
-        if (snapshot.truncated || snapshot.ownAppInFront || snapshot.activeIsSystem ||
+        if (snapshot.truncated || snapshot.activeIsSystem ||
             snapshot.packageName.isNullOrBlank()
         ) return "ERRO: A tela mudou ou está incompleta; atualize os elementos antes de tocar."
         val visibleTexts = ArrayList<CharSequence?>()
@@ -752,7 +759,7 @@ class PhoneUseAccessibilityService : AccessibilityService() {
             if (snapshot.truncated) {
                 return SafeScreenSnapshot(false, reason = "A tela é grande ou lenta demais para uma leitura completa; por segurança, a ação foi bloqueada.")
             }
-            if (snapshot.ownAppInFront || snapshot.activeIsSystem || snapshot.packageName.isNullOrBlank()) {
+            if (snapshot.activeIsSystem || snapshot.packageName.isNullOrBlank()) {
                 return SafeScreenSnapshot(false, reason = "Não há uma tela de aplicativo externo verificável.")
             }
 
