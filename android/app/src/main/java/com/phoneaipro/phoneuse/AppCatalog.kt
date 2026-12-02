@@ -36,6 +36,19 @@ class AppCatalog(context: Context) {
         val partialMatches = apps.filter { normalize(it.label).contains(query) }
         return partialMatches.singleOrNull()
     }
+
+    /** Resolve an omitted model app_name only when one installed launcher label is explicit in the user's request. */
+    fun findSafeAppMentionedIn(request: String): LaunchableApp? {
+        val query = normalize(request)
+        if (query.isBlank()) return null
+        val paddedQuery = " $query "
+        val matches = listSafeApps().filter { app ->
+            val label = normalize(app.label)
+            label.length >= 3 && paddedQuery.contains(" $label ")
+        }
+        val longest = matches.maxOfOrNull { normalize(it.label).length } ?: return null
+        return matches.filter { normalize(it.label).length == longest }.singleOrNull()
+    }
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "").replace(Regex("[^a-z0-9 ]"), " ")
