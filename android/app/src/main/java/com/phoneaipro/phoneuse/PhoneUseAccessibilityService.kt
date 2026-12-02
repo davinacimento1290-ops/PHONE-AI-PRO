@@ -298,12 +298,19 @@ class PhoneUseAccessibilityService : AccessibilityService() {
                 inspection.packageName, inspection.visibleTexts, inspection.complete
             )
             if (decision.blocked) return "ERRO: " + (decision.reason ?: "Tela bloqueada por segurança.")
-            val candidates = inspection.nodes.filter {
+            val matchingNodes = inspection.nodes.filter {
                 it.isVisibleToUser && !it.isPassword && matchesTarget(it, target) && hasClickableAncestor(it)
             }
+            // Prefer an exact visible label. Substring matches are a fallback only when they
+            // identify exactly one candidate; ambiguous labels must never trigger a tap.
+            val normalizedTarget = normalize(target)
+            val exactCandidates = matchingNodes.filter { node ->
+                labels(node).any { normalize(it) == normalizedTarget }
+            }
+            val candidates = exactCandidates.ifEmpty { matchingNodes }
             if (candidates.size != 1) {
                 return if (candidates.isEmpty()) "ERRO: Não encontrei um controle clicável chamado '$target' nesta tela."
-                else "ERRO: Encontrei mais de um controle chamado '$target'; não vou escolher no escuro."
+                else "ERRO: O rótulo '$target' corresponde a mais de um controle; toque cancelado para evitar clicar no botão errado."
             }
             val selected = candidates.single()
             if (labels(selected).any { BLOCKED_TAP_WORDS.containsMatchIn(it) }) {
