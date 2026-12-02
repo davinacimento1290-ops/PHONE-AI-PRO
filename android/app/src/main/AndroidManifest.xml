@@ -16,7 +16,7 @@
     <application
         android:allowBackup="false"
         android:label="PHONE AI PRO"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
 
         <activity
