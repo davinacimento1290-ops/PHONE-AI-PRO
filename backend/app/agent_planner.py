@@ -67,9 +67,9 @@ def _extract_json(raw: str, allow_visual_actions: bool = False) -> dict[str, Any
 
         if action == "open_app":
             app_name = str(item.get("app_name", "")).strip()[:80]
-            if not app_name:
-                raise ValueError("Nome do aplicativo ausente no plano.")
-            step["app_name"] = app_name
+            # The Android client may resolve an omitted name against a unique installed launcher label.
+            if app_name:
+                step["app_name"] = app_name
         elif action == "tap":
             target = str(item.get("target", "")).strip()[:120]
             index = item.get("element_index")
