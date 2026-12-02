@@ -204,7 +204,7 @@ class FloatingAssistantService : Service() {
         val transcript = TextView(this).apply {
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 12f
-            text = "Chat com PHONE AI PRO pronto. Você pode conversar sem iniciar uma tarefa."
+            text = "Chat de conversa: envie mensagens para a IA sem executar ações no celular. Para controlar apps, inicie uma tarefa separada e aprove cada etapa."
             maxLines = 8
         }
         chatLog = transcript
