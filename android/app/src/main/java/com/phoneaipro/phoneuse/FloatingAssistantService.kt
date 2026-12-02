@@ -364,7 +364,7 @@ class FloatingAssistantService : Service() {
         }
 
         fun start(context: Context, task: String): Boolean {
-            if (!Settings.canDrawOverlays(context)) return com.phoneaipro.agent.AgentApprovalDecision.STOP
+            if (!Settings.canDrawOverlays(context)) return false
             val intent = Intent(context, FloatingAssistantService::class.java).putExtra(EXTRA_TASK, task)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
             else context.startService(intent)
@@ -396,7 +396,7 @@ class FloatingAssistantService : Service() {
         }
 
         suspend fun requestStepApproval(context: Context, prompt: String): com.phoneaipro.agent.AgentApprovalDecision {
-            if (!Settings.canDrawOverlays(context)) return false
+            if (!Settings.canDrawOverlays(context)) return com.phoneaipro.agent.AgentApprovalDecision.STOP
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             prefs.edit().putInt(KEY_STEP_APPROVAL, 0).apply()
             val intent = Intent(context, FloatingAssistantService::class.java)
