@@ -1,20 +1,134 @@
+import json
+
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
+
 from .model_adapter import generate_reply, ModelNotConfigured
 from .settings import settings
 
-app = FastAPI(title="PHONE AI PRO API", version="0.1.0")
+app = FastAPI(title="PHONE AI PRO API", version="0.2.0")
+
 
 class MessageRequest(BaseModel):
     message: str = Field(min_length=1)
 
+
 class MessageResponse(BaseModel):
     reply: str
+
 
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "phone-ai-pro-api"}
+
+
+def _openrouter_headers() -> dict[str, str]:
+    if not settings.model_api_key:
+        raise HTTPException(status_code=503, detail="A chave do OpenRouter não está configurada no servidor.")
+    return {
+        "Authorization": f"Bearer {settings.model_api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": settings.app_public_url,
+        "X-Title": "PHONE AI PRO",
+    }
+
+
+@app.get("/v1/models")
+async def openrouter_models():
+    """Expose OpenRouter's model catalogue without exposing the server-side API key."""
+    headers = _openrouter_headers()
+    try:
+        async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
+            response = await client.get(f"{settings.model_base_url.rstrip('/')}/models", headers=headers)
+            response.raise_for_status()
+            return response.json()
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Tempo limite ao consultar os modelos.") from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail="O OpenRouter não conseguiu listar os modelos.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Falha de conexão com o OpenRouter.") from exc
+
+
+@app.post("/v1/chat/completions")
+async def openrouter_chat_completions(request: Request):
+    """
+    OpenAI-compatible proxy for the Android agent. It forwards messages, tool calls,
+    images and SSE streams while keeping MODEL_API_KEY exclusively on Railway.
+    """
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Corpo JSON inválido.") from exc
+
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="O corpo da solicitação deve ser um objeto JSON.")
+
+    model = payload.get("model") or settings.model_name
+    if not isinstance(model, str) or not model.strip():
+        raise HTTPException(status_code=503, detail="Nenhum modelo foi configurado no servidor.")
+    payload["model"] = model.strip()
+
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        raise HTTPException(status_code=422, detail="A solicitação precisa conter mensagens.")
+    if len(json.dumps(payload, ensure_ascii=False)) > settings.max_request_chars:
+        raise HTTPException(status_code=413, detail="Solicitação excede o limite permitido.")
+
+    headers = _openrouter_headers()
+    client = httpx.AsyncClient(timeout=settings.request_timeout_seconds)
+    try:
+        upstream_request = client.build_request(
+            "POST",
+            f"{settings.model_base_url.rstrip('/')}/chat/completions",
+            headers=headers,
+            json=payload,
+        )
+        upstream = await client.send(upstream_request, stream=True)
+    except httpx.TimeoutException as exc:
+        await client.aclose()
+        raise HTTPException(status_code=504, detail="Tempo limite do OpenRouter excedido.") from exc
+    except httpx.HTTPError as exc:
+        await client.aclose()
+        raise HTTPException(status_code=502, detail="Falha de conexão com o OpenRouter.") from exc
+
+    if upstream.is_error:
+        raw = (await upstream.aread()).decode("utf-8", errors="replace")
+        await upstream.aclose()
+        await client.aclose()
+        # Never return request headers or the server-side API key to the app.
+        try:
+            provider_error = json.loads(raw).get("error", {}).get("message", "")
+        except (json.JSONDecodeError, AttributeError):
+            provider_error = ""
+        detail = str(provider_error)[:500] if provider_error else "O OpenRouter recusou a solicitação."
+        raise HTTPException(status_code=502, detail=detail)
+
+    media_type = upstream.headers.get("content-type", "application/json")
+    if not payload.get("stream", False):
+        content = await upstream.aread()
+        status = upstream.status_code
+        await upstream.aclose()
+        await client.aclose()
+        return Response(content=content, status_code=status, media_type=media_type.split(";")[0])
+
+    async def stream_body():
+        try:
+            async for chunk in upstream.aiter_raw():
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        stream_body(),
+        status_code=upstream.status_code,
+        media_type=media_type.split(";")[0],
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
 
 @app.post("/v1/assistant/message", response_model=MessageResponse)
 async def assistant_message(body: MessageRequest):
