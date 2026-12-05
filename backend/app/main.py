@@ -35,6 +35,21 @@ def _openrouter_headers() -> dict[str, str]:
     }
 
 
+def _apply_token_budget(payload: dict) -> None:
+    """Cap output tokens so OpenRouter Auto cannot assume an unaffordable 65k output."""
+    budget = max(256, min(int(settings.openrouter_max_tokens), 4096))
+    requested = payload.get("max_tokens")
+    if isinstance(requested, int) and not isinstance(requested, bool) and requested > 0:
+        payload["max_tokens"] = min(requested, budget)
+    else:
+        payload["max_tokens"] = budget
+
+    # Newer OpenAI-compatible clients may use this field instead.
+    requested_completion = payload.get("max_completion_tokens")
+    if isinstance(requested_completion, int) and not isinstance(requested_completion, bool) and requested_completion > 0:
+        payload["max_completion_tokens"] = min(requested_completion, budget)
+
+
 @app.get("/v1/models")
 async def openrouter_models():
     """Expose OpenRouter's model catalogue without exposing the server-side API key."""
@@ -76,6 +91,8 @@ async def openrouter_chat_completions(request: Request):
         raise HTTPException(status_code=422, detail="A solicitação precisa conter mensagens.")
     if len(json.dumps(payload, ensure_ascii=False)) > settings.max_request_chars:
         raise HTTPException(status_code=413, detail="Solicitação excede o limite permitido.")
+
+    _apply_token_budget(payload)
 
     headers = _openrouter_headers()
     client = httpx.AsyncClient(timeout=settings.request_timeout_seconds)
@@ -146,6 +163,6 @@ async def assistant_message(body: MessageRequest):
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail="O provedor de IA não conseguiu processar a solicitação.") from exc
     except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail="Falha de conexão com o provedor de IA.") from exc
+        raise HTTPException(status_code=502, detail="Falha de conexão com o OpenRouter.") from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
