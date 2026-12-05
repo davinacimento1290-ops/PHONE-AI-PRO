@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     request_timeout_seconds: float = 120.0
     max_message_chars: int = 12000
     max_request_chars: int = 250000
+    # Keep generation within a predictable credit budget. Override on Railway if needed.
+    openrouter_max_tokens: int = 2048
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
