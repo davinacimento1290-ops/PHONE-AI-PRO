@@ -94,6 +94,26 @@ async def openrouter_chat_completions(request: Request):
 
     _apply_token_budget(payload)
 
+    # Prioritize time-to-first-token for interactive phone-agent turns. Preserve any
+    # explicit routing policy supplied by the client instead of overwriting it.
+    provider = payload.get("provider")
+    if not isinstance(provider, dict):
+        provider = {}
+        payload["provider"] = provider
+    provider.setdefault("sort", "latency")
+
+    # Qwen4 supports high reasoning effort. Use it for tool-driven device work,
+    # where choosing the correct next action matters more than short chat replies.
+    # Ordinary chat keeps the client's requested reasoning setting unchanged.
+    tools = payload.get("tools")
+    if (
+        isinstance(tools, list)
+        and tools
+        and str(payload.get("model", "")).lower().startswith("qwen/qwen4-")
+        and payload.get("reasoning_effort") in (None, "", "medium")
+    ):
+        payload["reasoning_effort"] = "high"
+
     headers = _openrouter_headers()
     client = httpx.AsyncClient(timeout=settings.request_timeout_seconds)
     try:
