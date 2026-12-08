@@ -25,14 +25,34 @@ async def health():
 
 
 def _openrouter_headers() -> dict[str, str]:
-    if not settings.model_api_key:
-        raise HTTPException(status_code=503, detail="A chave do OpenRouter não está configurada no servidor.")
     return {
         "Authorization": f"Bearer {settings.model_api_key}",
         "Content-Type": "application/json",
         "HTTP-Referer": settings.app_public_url,
         "X-Title": "PHONE AI PRO",
     }
+
+
+def _gemini_headers() -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {settings.gemini_api_key}",
+        "Content-Type": "application/json",
+    }
+
+
+def _gemini_fallback_allowed(status_code: int) -> bool:
+    # Switch providers for exhausted credits/quotas, auth failures, and upstream outages.
+    return status_code in {401, 402, 403, 408, 429, 500, 502, 503, 504}
+
+
+def _provider_error(raw: str, fallback: str) -> str:
+    try:
+        data = json.loads(raw)
+        error = data.get("error", {})
+        message = error.get("message", "") if isinstance(error, dict) else ""
+        return str(message)[:500] if message else fallback
+    except (json.JSONDecodeError, AttributeError, TypeError):
+        return fallback
 
 
 def _apply_token_budget(payload: dict) -> None:
@@ -114,34 +134,80 @@ async def openrouter_chat_completions(request: Request):
     ):
         payload["reasoning_effort"] = "high"
 
-    headers = _openrouter_headers()
     client = httpx.AsyncClient(timeout=settings.request_timeout_seconds)
-    try:
-        upstream_request = client.build_request(
-            "POST",
-            f"{settings.model_base_url.rstrip('/')}/chat/completions",
-            headers=headers,
-            json=payload,
-        )
-        upstream = await client.send(upstream_request, stream=True)
-    except httpx.TimeoutException as exc:
-        await client.aclose()
-        raise HTTPException(status_code=504, detail="Tempo limite do OpenRouter excedido.") from exc
-    except httpx.HTTPError as exc:
-        await client.aclose()
-        raise HTTPException(status_code=502, detail="Falha de conexão com o OpenRouter.") from exc
+    upstream = None
+    openrouter_failure_status = None
+    openrouter_failure_detail = "OpenRouter indisponível."
 
-    if upstream.is_error:
-        raw = (await upstream.aread()).decode("utf-8", errors="replace")
-        await upstream.aclose()
-        await client.aclose()
-        # Never return request headers or the server-side API key to the app.
+    # If OpenRouter has no key configured, use Gemini directly. Otherwise try
+    # OpenRouter first and fall back only for provider/quota/availability failures.
+    if settings.model_api_key:
         try:
-            provider_error = json.loads(raw).get("error", {}).get("message", "")
-        except (json.JSONDecodeError, AttributeError):
-            provider_error = ""
-        detail = str(provider_error)[:500] if provider_error else "O OpenRouter recusou a solicitação."
-        raise HTTPException(status_code=502, detail=detail)
+            upstream_request = client.build_request(
+                "POST",
+                f"{settings.model_base_url.rstrip('/')}/chat/completions",
+                headers=_openrouter_headers(),
+                json=payload,
+            )
+            upstream = await client.send(upstream_request, stream=True)
+            if upstream.is_error:
+                openrouter_failure_status = upstream.status_code
+                raw = (await upstream.aread()).decode("utf-8", errors="replace")
+                openrouter_failure_detail = _provider_error(raw, openrouter_failure_detail)
+                await upstream.aclose()
+                upstream = None
+        except httpx.TimeoutException:
+            openrouter_failure_status = 504
+            openrouter_failure_detail = "Tempo limite do OpenRouter excedido."
+        except httpx.HTTPError:
+            openrouter_failure_status = 502
+            openrouter_failure_detail = "Falha de conexão com o OpenRouter."
+
+    should_use_gemini = (
+        settings.gemini_api_key
+        and (
+            not settings.model_api_key
+            or (openrouter_failure_status is not None and _gemini_fallback_allowed(openrouter_failure_status))
+        )
+    )
+
+    if upstream is None and should_use_gemini:
+        gemini_payload = dict(payload)
+        gemini_payload["model"] = settings.gemini_model
+        # OpenRouter-only routing and reasoning hints are not part of Google's
+        # OpenAI-compatible request contract.
+        gemini_payload.pop("provider", None)
+        gemini_payload.pop("reasoning_effort", None)
+        try:
+            gemini_request = client.build_request(
+                "POST",
+                f"{settings.gemini_base_url.rstrip('/')}/chat/completions",
+                headers=_gemini_headers(),
+                json=gemini_payload,
+            )
+            upstream = await client.send(gemini_request, stream=True)
+        except httpx.TimeoutException as exc:
+            await client.aclose()
+            raise HTTPException(status_code=504, detail="Tempo limite do Gemini excedido.") from exc
+        except httpx.HTTPError as exc:
+            await client.aclose()
+            raise HTTPException(status_code=502, detail="Falha de conexão com o Gemini.") from exc
+
+        if upstream.is_error:
+            raw = (await upstream.aread()).decode("utf-8", errors="replace")
+            detail = _provider_error(raw, "O Gemini recusou a solicitação.")
+            await upstream.aclose()
+            await client.aclose()
+            raise HTTPException(status_code=502, detail=detail)
+
+    if upstream is None:
+        await client.aclose()
+        if openrouter_failure_status is not None:
+            raise HTTPException(status_code=502, detail=openrouter_failure_detail)
+        raise HTTPException(
+            status_code=503,
+            detail="Configure GEMINI_API_KEY no Railway ou uma chave válida do OpenRouter.",
+        )
 
     media_type = upstream.headers.get("content-type", "application/json")
     if not payload.get("stream", False):
