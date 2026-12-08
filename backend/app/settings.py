@@ -4,7 +4,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_env: str = "development"
     model_api_key: str = ""
-    # OpenRouter free router selects an available free model per request.
+    # Groq is the preferred provider; its API is OpenAI-compatible.
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = "openai/gpt-oss-120b"
+    # OpenRouter free router remains the second provider.
     model_base_url: str = "https://openrouter.ai/api/v1"
     model_name: str = "openrouter/free"
     # Gemini remains an optional fallback only when configured.
