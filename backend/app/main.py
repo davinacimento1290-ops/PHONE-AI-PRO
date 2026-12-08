@@ -33,6 +33,22 @@ def _openrouter_headers() -> dict[str, str]:
     }
 
 
+def _groq_headers() -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {settings.groq_api_key}",
+        "Content-Type": "application/json",
+    }
+
+
+def _contains_image_payload(messages: list) -> bool:
+    """Avoid sending screenshots/images to a text-only Groq model."""
+    try:
+        serialized = json.dumps(messages, ensure_ascii=False).lower()
+    except (TypeError, ValueError):
+        return True
+    return '"image_url"' in serialized or '"input_image"' in serialized
+
+
 def _gemini_headers() -> dict[str, str]:
     # This backend calls Google's OpenAI-compatible endpoint (/v1beta/openai).
     # That endpoint requires Authorization: Bearer, including for AQ-format
@@ -149,10 +165,40 @@ async def openrouter_chat_completions(request: Request):
 
     client = httpx.AsyncClient(timeout=settings.request_timeout_seconds)
     upstream = None
+    groq_failure_status = None
+    groq_failure_detail = "Groq indisponível."
     openrouter_failure_status = None
     openrouter_failure_detail = "OpenRouter indisponível."
 
-    if settings.model_api_key:
+    # Groq first for text/tool requests. Image-bearing requests skip this
+    # text-only model and retain the OpenRouter/Gemini vision-capable path.
+    if settings.groq_api_key and not _contains_image_payload(messages):
+        try:
+            groq_payload = dict(payload)
+            groq_payload["model"] = settings.groq_model
+            groq_payload.pop("provider", None)
+            groq_payload.pop("reasoning_effort", None)
+            groq_request = client.build_request(
+                "POST",
+                f"{settings.groq_base_url.rstrip('/')}/chat/completions",
+                headers=_groq_headers(),
+                json=groq_payload,
+            )
+            upstream = await client.send(groq_request, stream=True)
+            if upstream.is_error:
+                groq_failure_status = upstream.status_code
+                raw = (await upstream.aread()).decode("utf-8", errors="replace")
+                groq_failure_detail = _provider_error(raw, groq_failure_detail)
+                await upstream.aclose()
+                upstream = None
+        except httpx.TimeoutException:
+            groq_failure_status = 504
+            groq_failure_detail = "Tempo limite do Groq excedido."
+        except httpx.HTTPError:
+            groq_failure_status = 502
+            groq_failure_detail = "Falha de conexão com o Groq."
+
+    if upstream is None and settings.model_api_key:
         try:
             upstream_request = client.build_request(
                 "POST",
@@ -176,9 +222,11 @@ async def openrouter_chat_completions(request: Request):
 
     should_use_gemini = (
         settings.gemini_api_key
+        and upstream is None
         and (
-            not settings.model_api_key
+            (not settings.model_api_key and not settings.groq_api_key)
             or (openrouter_failure_status is not None and _gemini_fallback_allowed(openrouter_failure_status))
+            or (groq_failure_status is not None and _gemini_fallback_allowed(groq_failure_status) and not settings.model_api_key)
         )
     )
 
@@ -214,7 +262,11 @@ async def openrouter_chat_completions(request: Request):
             # Do not leak Google's quota error as if it were the primary failure.
             # OpenRouter remains the preferred provider; Gemini is only a fallback.
             if gemini_status == 429:
-                primary_detail = openrouter_failure_detail
+                primary_detail = (
+                    f"Groq: {groq_failure_detail[:180]}; OpenRouter: {openrouter_failure_detail[:180]}"
+                    if openrouter_failure_status is not None
+                    else f"Groq: {groq_failure_detail[:300]}"
+                )
                 raise HTTPException(
                     status_code=503,
                     detail=(
@@ -234,7 +286,10 @@ async def openrouter_chat_completions(request: Request):
             raise HTTPException(status_code=502, detail=openrouter_failure_detail)
         raise HTTPException(
             status_code=503,
-            detail="Configure GEMINI_API_KEY no Railway ou uma chave válida do OpenRouter.",
+            detail=(
+                "Nenhum provedor de IA conseguiu atender. "
+                f"Groq: {groq_failure_detail[:220]} | OpenRouter: {openrouter_failure_detail[:220]}"
+            ),
         )
 
     media_type = upstream.headers.get("content-type", "application/json")
