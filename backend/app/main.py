@@ -235,9 +235,9 @@ async def openrouter_chat_completions(request: Request):
                 )
             else:
                 groq_request = client.build_request(
-                "POST",
-                f"{settings.groq_base_url.rstrip('/')}/chat/completions",
-                headers=_groq_headers(),
+                    "POST",
+                    f"{settings.groq_base_url.rstrip('/')}/chat/completions",
+                    headers=_groq_headers(),
                     json=groq_payload,
                 )
                 upstream = await client.send(groq_request, stream=True)
