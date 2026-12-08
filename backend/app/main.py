@@ -118,7 +118,8 @@ async def openrouter_chat_completions(request: Request):
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="O corpo da solicitação deve ser um objeto JSON.")
 
-    model = payload.get("model") or settings.model_name
+    # Keep the KELTA chat route on OpenRouter free router, regardless of stale client model IDs.
+    model = "openrouter/free"
     if not isinstance(model, str) or not model.strip():
         raise HTTPException(status_code=503, detail="Nenhum modelo foi configurado no servidor.")
     payload["model"] = model.strip()
