@@ -34,8 +34,10 @@ def _openrouter_headers() -> dict[str, str]:
 
 
 def _gemini_headers() -> dict[str, str]:
+    # Current AQ-format Gemini API keys must be sent as x-goog-api-key,
+    # not as OAuth-style Authorization: Bearer credentials.
     return {
-        "Authorization": f"Bearer {settings.gemini_api_key}",
+        "x-goog-api-key": settings.gemini_api_key,
         "Content-Type": "application/json",
     }
 
@@ -50,7 +52,15 @@ def _provider_error(raw: str, fallback: str) -> str:
         data = json.loads(raw)
         error = data.get("error", {})
         message = error.get("message", "") if isinstance(error, dict) else ""
-        return str(message)[:500] if message else fallback
+        if message:
+            return str(message)[:500]
+        # Preserve useful structured Google error details when message is nested.
+        if isinstance(error, dict):
+            status = error.get("status")
+            code = error.get("code")
+            if status or code:
+                return f"{status or 'Erro do provedor'} (HTTP {code})"[:500]
+        return fallback
     except (json.JSONDecodeError, AttributeError, TypeError):
         return fallback
 
@@ -91,7 +101,7 @@ async def openrouter_models():
 async def openrouter_chat_completions(request: Request):
     """
     OpenAI-compatible proxy for the Android agent. It forwards messages, tool calls,
-    images and SSE streams while keeping MODEL_API_KEY exclusively on Railway.
+    images and SSE streams while keeping provider keys exclusively on Railway.
     """
     try:
         payload = await request.json()
@@ -114,17 +124,12 @@ async def openrouter_chat_completions(request: Request):
 
     _apply_token_budget(payload)
 
-    # Prioritize time-to-first-token for interactive phone-agent turns. Preserve any
-    # explicit routing policy supplied by the client instead of overwriting it.
     provider = payload.get("provider")
     if not isinstance(provider, dict):
         provider = {}
         payload["provider"] = provider
     provider.setdefault("sort", "latency")
 
-    # Qwen4 supports high reasoning effort. Use it for tool-driven device work,
-    # where choosing the correct next action matters more than short chat replies.
-    # Ordinary chat keeps the client's requested reasoning setting unchanged.
     tools = payload.get("tools")
     if (
         isinstance(tools, list)
@@ -139,8 +144,6 @@ async def openrouter_chat_completions(request: Request):
     openrouter_failure_status = None
     openrouter_failure_detail = "OpenRouter indisponível."
 
-    # If OpenRouter has no key configured, use Gemini directly. Otherwise try
-    # OpenRouter first and fall back only for provider/quota/availability failures.
     if settings.model_api_key:
         try:
             upstream_request = client.build_request(
@@ -174,8 +177,6 @@ async def openrouter_chat_completions(request: Request):
     if upstream is None and should_use_gemini:
         gemini_payload = dict(payload)
         gemini_payload["model"] = settings.gemini_model
-        # OpenRouter-only routing and reasoning hints are not part of Google's
-        # OpenAI-compatible request contract.
         gemini_payload.pop("provider", None)
         gemini_payload.pop("reasoning_effort", None)
         try:
@@ -195,7 +196,7 @@ async def openrouter_chat_completions(request: Request):
 
         if upstream.is_error:
             raw = (await upstream.aread()).decode("utf-8", errors="replace")
-            detail = _provider_error(raw, "O Gemini recusou a solicitação.")
+            detail = _provider_error(raw, f"O Gemini recusou a solicitação (HTTP {upstream.status_code}).")
             await upstream.aclose()
             await client.aclose()
             raise HTTPException(status_code=502, detail=detail)
