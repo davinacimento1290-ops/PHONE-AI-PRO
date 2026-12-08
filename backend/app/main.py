@@ -49,24 +49,39 @@ def _contains_image_payload(messages: list) -> bool:
     return '"image_url"' in serialized or '"input_image"' in serialized
 
 
-def _prepare_groq_payload(payload: dict) -> dict | None:
-    """Fit the complete Groq request below the free-tier TPM budget.
+def _compact_schema(value):
+    """Remove verbose documentation from OpenAI tool schemas without changing their contract."""
+    if isinstance(value, list):
+        return [_compact_schema(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    # Descriptions/examples are documentation, not executable schema. Removing
+    # them saves substantial prompt tokens while preserving names, types,
+    # required fields, enums and parameter structure.
+    return {
+        key: _compact_schema(item)
+        for key, item in value.items()
+        if key not in {"description", "title", "examples", "example", "default"}
+    }
 
-    This is a conservative character-based estimate (not an exact tokenizer).
-    Keep system/developer instructions and the newest conversation turns; drop
-    oldest history first. If tool schemas/instructions alone are too large,
-    skip Groq and let the next provider handle the original request.
-    """
+
+def _prepare_groq_payload(payload: dict) -> dict | None:
+    """Fit Groq requests by compacting tool documentation before trimming history."""
     candidate = dict(payload)
     messages = candidate.get("messages")
     if not isinstance(messages, list) or not messages:
         return None
 
-    # GPT-OSS 120B has an 8K TPM limit on this organization tier.
-    # Reserve room for completion and estimation error.
+    # GPT-OSS 120B free-tier TPM budget: reserve headroom for output and
+    # tokenizer-estimation error. Tool descriptions are the first thing removed.
     candidate.pop("max_tokens", None)
     candidate["max_completion_tokens"] = 768
     budget_chars = 16500
+
+    if isinstance(candidate.get("tools"), list):
+        candidate["tools"] = _compact_schema(candidate["tools"])
+    if isinstance(candidate.get("tool_choice"), dict):
+        candidate["tool_choice"] = _compact_schema(candidate["tool_choice"])
 
     system_messages = [
         item for item in messages
@@ -80,12 +95,14 @@ def _prepare_groq_payload(payload: dict) -> dict | None:
     def fits(items: list) -> bool:
         candidate["messages"] = system_messages + items
         try:
-            # ~2.7 chars/token is deliberately conservative for mixed JSON.
-            estimated_tokens = len(json.dumps(candidate, ensure_ascii=False)) / 2.7
+            serialized = json.dumps(candidate, ensure_ascii=False, separators=(",", ":"))
+            estimated_tokens = len(serialized) / 2.7
         except (TypeError, ValueError):
             return False
         return estimated_tokens <= budget_chars / 2.7
 
+    # Keep the newest turns. This is performed only after tool-schema
+    # compaction, so function names and parameter contracts remain available.
     kept = list(history)
     while kept and not fits(kept):
         kept.pop(0)
