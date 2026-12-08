@@ -48,22 +48,28 @@ def _gemini_fallback_allowed(status_code: int) -> bool:
 
 
 def _provider_error(raw: str, fallback: str) -> str:
+    """Extract provider errors without hiding nonstandard Google error bodies."""
     try:
         data = json.loads(raw)
         error = data.get("error", {})
-        message = error.get("message", "") if isinstance(error, dict) else ""
-        if message:
-            return str(message)[:500]
-        # Preserve useful structured Google error details when message is nested.
         if isinstance(error, dict):
+            message = error.get("message")
             status = error.get("status")
             code = error.get("code")
+            if message:
+                return str(message)[:700]
             if status or code:
-                return f"{status or 'Erro do provedor'} (HTTP {code})"[:500]
-        return fallback
+                return f"{status or 'Erro do provedor'} (HTTP {code})"[:700]
+        elif isinstance(error, str) and error.strip():
+            return error.strip()[:700]
+        detail = data.get("message") or data.get("detail") or data.get("error_description")
+        if detail:
+            return str(detail)[:700]
+        compact = json.dumps(data, ensure_ascii=False)
+        return compact[:700] if compact else fallback
     except (json.JSONDecodeError, AttributeError, TypeError):
-        return fallback
-
+        text = raw.strip()
+        return text[:700] if text else fallback
 
 def _apply_token_budget(payload: dict) -> None:
     """Cap output tokens so OpenRouter Auto cannot assume an unaffordable 65k output."""
