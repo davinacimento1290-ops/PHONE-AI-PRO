@@ -34,10 +34,11 @@ def _openrouter_headers() -> dict[str, str]:
 
 
 def _gemini_headers() -> dict[str, str]:
-    # Current AQ-format Gemini API keys must be sent as x-goog-api-key,
-    # not as OAuth-style Authorization: Bearer credentials.
+    # This backend calls Google's OpenAI-compatible endpoint (/v1beta/openai).
+    # That endpoint requires Authorization: Bearer, including for AQ-format
+    # Gemini API keys. The x-goog-api-key header is for native generateContent.
     return {
-        "x-goog-api-key": settings.gemini_api_key,
+        "Authorization": f"Bearer {settings.gemini_api_key}",
         "Content-Type": "application/json",
     }
 
