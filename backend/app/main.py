@@ -202,11 +202,30 @@ async def openrouter_chat_completions(request: Request):
             raise HTTPException(status_code=502, detail="Falha de conexão com o Gemini.") from exc
 
         if upstream.is_error:
+            gemini_status = upstream.status_code
             raw = (await upstream.aread()).decode("utf-8", errors="replace")
-            detail = _provider_error(raw, f"O Gemini recusou a solicitação (HTTP {upstream.status_code}).")
+            gemini_detail = _provider_error(
+                raw, f"O Gemini recusou a solicitação (HTTP {gemini_status})."
+            )
             await upstream.aclose()
             await client.aclose()
-            raise HTTPException(status_code=502, detail=detail)
+
+            # Do not leak Google's quota error as if it were the primary failure.
+            # OpenRouter remains the preferred provider; Gemini is only a fallback.
+            if gemini_status == 429:
+                primary_detail = openrouter_failure_detail
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "O OpenRouter não conseguiu atender esta solicitação e o "
+                        "Gemini também está sem cota disponível. "
+                        f"Detalhe do OpenRouter: {primary_detail[:300]}"
+                    ),
+                )
+            raise HTTPException(
+                status_code=502,
+                detail=f"Falha no provedor alternativo Gemini: {gemini_detail}",
+            )
 
     if upstream is None:
         await client.aclose()
