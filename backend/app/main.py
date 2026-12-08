@@ -49,6 +49,54 @@ def _contains_image_payload(messages: list) -> bool:
     return '"image_url"' in serialized or '"input_image"' in serialized
 
 
+def _prepare_groq_payload(payload: dict) -> dict | None:
+    """Fit the complete Groq request below the free-tier TPM budget.
+
+    This is a conservative character-based estimate (not an exact tokenizer).
+    Keep system/developer instructions and the newest conversation turns; drop
+    oldest history first. If tool schemas/instructions alone are too large,
+    skip Groq and let the next provider handle the original request.
+    """
+    candidate = dict(payload)
+    messages = candidate.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return None
+
+    # GPT-OSS 120B has an 8K TPM limit on this organization tier.
+    # Reserve room for completion and estimation error.
+    candidate.pop("max_tokens", None)
+    candidate["max_completion_tokens"] = 768
+    budget_chars = 16500
+
+    system_messages = [
+        item for item in messages
+        if isinstance(item, dict) and item.get("role") in {"system", "developer"}
+    ]
+    history = [
+        item for item in messages
+        if not (isinstance(item, dict) and item.get("role") in {"system", "developer"})
+    ]
+
+    def fits(items: list) -> bool:
+        candidate["messages"] = system_messages + items
+        try:
+            # ~2.7 chars/token is deliberately conservative for mixed JSON.
+            estimated_tokens = len(json.dumps(candidate, ensure_ascii=False)) / 2.7
+        except (TypeError, ValueError):
+            return False
+        return estimated_tokens <= budget_chars / 2.7
+
+    kept = list(history)
+    while kept and not fits(kept):
+        kept.pop(0)
+
+    if not fits(kept):
+        return None
+
+    candidate["messages"] = system_messages + kept
+    return candidate
+
+
 def _gemini_headers() -> dict[str, str]:
     # This backend calls Google's OpenAI-compatible endpoint (/v1beta/openai).
     # That endpoint requires Authorization: Bearer, including for AQ-format
@@ -178,19 +226,27 @@ async def openrouter_chat_completions(request: Request):
             groq_payload["model"] = settings.groq_model
             groq_payload.pop("provider", None)
             groq_payload.pop("reasoning_effort", None)
-            groq_request = client.build_request(
+            groq_payload = _prepare_groq_payload(groq_payload)
+            if groq_payload is None:
+                groq_failure_status = 413
+                groq_failure_detail = (
+                    "O contexto e as ferramentas excedem o orçamento seguro da Groq; "
+                    "o histórico antigo foi considerado, mas não coube no limite."
+                )
+            else:
+                groq_request = client.build_request(
                 "POST",
                 f"{settings.groq_base_url.rstrip('/')}/chat/completions",
                 headers=_groq_headers(),
-                json=groq_payload,
-            )
-            upstream = await client.send(groq_request, stream=True)
-            if upstream.is_error:
-                groq_failure_status = upstream.status_code
-                raw = (await upstream.aread()).decode("utf-8", errors="replace")
-                groq_failure_detail = _provider_error(raw, groq_failure_detail)
-                await upstream.aclose()
-                upstream = None
+                    json=groq_payload,
+                )
+                upstream = await client.send(groq_request, stream=True)
+                if upstream.is_error:
+                    groq_failure_status = upstream.status_code
+                    raw = (await upstream.aread()).decode("utf-8", errors="replace")
+                    groq_failure_detail = _provider_error(raw, groq_failure_detail)
+                    await upstream.aclose()
+                    upstream = None
         except httpx.TimeoutException:
             groq_failure_status = 504
             groq_failure_detail = "Tempo limite do Groq excedido."
